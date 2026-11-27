@@ -17,6 +17,21 @@ on:
       - vite.headless.config.ts
       - scripts/check-headless.mjs
       - .github/workflows/ios.yml
+  # En una pull request solo compila: el entorno con las claves es solo de main y capacitor.
+  pull_request:
+    branches: [main, capacitor]
+    paths:
+      - src/**
+      - ios/**
+      - public/**
+      - index.html
+      - package.json
+      - package-lock.json
+      - capacitor.config.ts
+      - vite.config.ts
+      - vite.headless.config.ts
+      - scripts/check-headless.mjs
+      - .github/workflows/ios.yml
   workflow_dispatch:
   schedule:
     # Las compilaciones de TestFlight caducan a los 90 días: una nueva el día 1 de cada dos meses.
@@ -30,14 +45,49 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  build:
+  # Pull requests y otras ramas: solo comprueba que compila, sin entorno ni claves.
+  compile:
+    if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/capacitor'
     runs-on: macos-26
     timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build:native
+        env:
+          VITE_PUSH_API: ${{ vars.VITE_PUSH_API }}
+
+      - name: Compilar sin firmar
+        run: |
+          bash scripts/xcodebuild.sh -project ios/App/App.xcodeproj -scheme App -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build/derived \
+            CODE_SIGNING_ALLOWED=NO build
+
+      - name: Log de xcodebuild
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: build/xcodebuild.log
+          retention-days: 7
+
+  # main y capacitor (push, "Run workflow" sobre ellas y la compilación programada, que corre en
+  # main): firma y sube a TestFlight. Las claves de App Store Connect viven en el entorno
+  # "produccion", que solo admite esas dos ramas, protegidas: solo entra lo que aprueba Diego.
+  build:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/capacitor'
+    runs-on: macos-26
+    timeout-minutes: 45
+    environment: produccion
     env:
       HAS_SIGNING: ${{ secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && vars.APPLE_TEAM_ID != '' }}
-      # Se sube lo que llega a main o a capacitor, lo lanzado a mano y la compilación programada.
-      # "Run workflow" solo aparece cuando este fichero está en main: hasta entonces, un push a capacitor.
-      SHOULD_UPLOAD: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/capacitor' || github.event_name != 'push' }}
       PROJECT: ios/App/App.xcodeproj
       ARCHIVE: ${{ github.workspace }}/build/Tasks.xcarchive
     steps:
@@ -55,14 +105,14 @@ jobs:
           VITE_PUSH_API: ${{ vars.VITE_PUSH_API }}
 
       - name: Compilar sin firmar
-        if: env.HAS_SIGNING != 'true' || env.SHOULD_UPLOAD != 'true'
+        if: env.HAS_SIGNING != 'true'
         run: |
           bash scripts/xcodebuild.sh -project "$PROJECT" -scheme App -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build/derived \
             CODE_SIGNING_ALLOWED=NO build
 
       - name: Clave de App Store Connect
-        if: env.HAS_SIGNING == 'true' && env.SHOULD_UPLOAD == 'true'
+        if: env.HAS_SIGNING == 'true'
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -74,7 +124,7 @@ jobs:
       # registrados en la cuenta. La firma de distribución la pone la exportación, con el
       # certificado que Apple gestiona en la nube.
       - name: Archivar
-        if: env.HAS_SIGNING == 'true' && env.SHOULD_UPLOAD == 'true'
+        if: env.HAS_SIGNING == 'true'
         env:
           TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
         run: |
@@ -86,11 +136,11 @@ jobs:
 
       # La exportación copia los entitlements de la firma del archivo: sin firma no hay App Group.
       - name: Entitlements en el archivo
-        if: env.HAS_SIGNING == 'true' && env.SHOULD_UPLOAD == 'true'
+        if: env.HAS_SIGNING == 'true'
         run: bash scripts/sign-archive.sh "$ARCHIVE"
 
       - name: Firmar y subir a TestFlight
-        if: env.HAS_SIGNING == 'true' && env.SHOULD_UPLOAD == 'true'
+        if: env.HAS_SIGNING == 'true'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
@@ -118,7 +168,7 @@ jobs:
 
       # Lo que se firmó de verdad. Sin el App Group el widget se queda en "Abre Tasks".
       - name: Comprobar la firma subida
-        if: env.HAS_SIGNING == 'true' && env.SHOULD_UPLOAD == 'true'
+        if: env.HAS_SIGNING == 'true'
         run: |
           summary=build/export/DistributionSummary.plist
           if [ ! -f "$summary" ]; then

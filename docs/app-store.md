@@ -51,14 +51,17 @@ Descarga el `.p8` (**solo se puede descargar una vez**) y copia el **Key ID** y 
 
 ### 1.4 Secretos en GitHub (tú)
 
-Repo → *Settings* → *Secrets and variables* → *Actions*:
+Los secretos van en el **entorno `produccion`** (Repo → *Settings* → *Environments* → `produccion` →
+*Environment secrets*), que solo admite `main` y `capacitor`: así una rama de otro colaborador no puede
+usarlos. Desde el 27/11/2026; antes estaban en el repo. La variable sigue en el repo (*Settings* → *Secrets
+and variables* → *Actions* → *Variables*).
 
-| Tipo | Nombre | Valor |
-|---|---|---|
-| Secret | `ASC_KEY_ID` | Key ID |
-| Secret | `ASC_ISSUER_ID` | Issuer ID |
-| Secret | `ASC_KEY_P8` | contenido completo del `.p8`, con las líneas `BEGIN` y `END` |
-| Variable | `APPLE_TEAM_ID` | Team ID |
+| Tipo | Dónde | Nombre | Valor |
+|---|---|---|---|
+| Secret | entorno `produccion` | `ASC_KEY_ID` | Key ID |
+| Secret | entorno `produccion` | `ASC_ISSUER_ID` | Issuer ID |
+| Secret | entorno `produccion` | `ASC_KEY_P8` | contenido completo del `.p8`, con las líneas `BEGIN` y `END` |
+| Variable | repo | `APPLE_TEAM_ID` | Team ID |
 
 Los secretos no aparecen en los registros ni llegan a los forks, aunque el repo sea público.
 Después de pegarlo, borra el `.p8` del ordenador o guárdalo en un gestor de contraseñas.

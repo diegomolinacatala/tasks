@@ -1,0 +1,51 @@
+name: CI
+
+# Comprueba cada pull request hacia main o capacitor. "App" y "Worker" son las comprobaciones
+# obligatorias de la regla de esas ramas: sin filtro de rutas, para que salgan siempre.
+# Sin secretos: los de despliegue están en el entorno "produccion".
+on:
+  pull_request:
+    branches: [main, capacitor]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: App
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+      # build = typecheck de la app y del service worker + build de producción.
+      - run: npm run build
+
+  worker:
+    name: Worker
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test

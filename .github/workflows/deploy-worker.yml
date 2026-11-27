@@ -16,6 +16,11 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    # El token de Cloudflare vive en el entorno "produccion", que solo admite main y capacitor
+    # (protegidas: solo entra lo que aprueba Diego). Lanzado a mano sobre otra rama, no corre:
+    # las pull requests ya las valida ci.yml.
+    if: github.ref == 'refs/heads/main'
+    environment: produccion
     defaults:
       run:
         working-directory: worker

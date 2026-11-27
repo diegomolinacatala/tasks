@@ -668,6 +668,22 @@ reprogramar avisos, rutinas desde Siri y el dictado con IA (hoy solo el analizad
   textos con backticks o `${…}`.
 - El usuario escribe en español y quiere respuestas en español.
 
+### Colaboradores
+
+Desde el 27/11/2026 desarrollan también **David** y **Victor** (colaboradores del repo; en App Store Connect,
+rol Desarrollador). El flujo:
+
+- Cada uno trabaja en **su rama** (`david/…`, `victor/…`) con total libertad y abre una **pull request hacia
+  `main`**. Solo entra si la aprueba Diego: regla de GitHub en `main` y `capacitor` (pull request con una
+  aprobación, la del dueño del código, `.github/CODEOWNERS`; se descarta al subir algo nuevo; sin force push ni
+  borrado). Diego se la salta (*bypass*): sigue subiendo directo a `main` y `capacitor` como siempre.
+- En cada pull request corren **App** y **Worker** (`ci.yml`: tests, typecheck y build), obligatorias para unir,
+  y si toca la app, la compilación del Swift sin firmar (`ios.yml`, job `compile`).
+- **Los secretos del CI** (`CLOUDFLARE_API_TOKEN`, `ASC_KEY_P8`, `ASC_KEY_ID`, `ASC_ISSUER_ID`) están en el
+  entorno **`produccion`**, que solo admite `main` y `capacitor`. Por eso ni una rama ni un workflow cambiado en
+  ella los ven, y ni la web, ni el Worker, ni TestFlight se despliegan sin pasar por Diego.
+- **Para probar una rama en el iPhone** (TestFlight) hay que llevarla a `capacitor`, que solo puede Diego.
+
 ## Comandos
 
 ```bash
@@ -2311,6 +2327,8 @@ apariencia es del dispositivo: importar una copia o borrarlo todo no la cambia.
 
 ## Despliegue
 
+- **Pull requests**: `.github/workflows/ci.yml` (App y Worker), sin secretos. Los secretos de despliegue viven
+  en el entorno `produccion` (solo `main` y `capacitor`): ver "Colaboradores".
 - **App**: `.github/workflows/deploy.yml` construye y publica en cada push a `main`
   (tests → typecheck → build → Pages). Lee la variable de repo `VITE_PUSH_API`; sin ella la
   app sale igual, sin avisos. La `base` de Vite es `/tasks/`: si el repo se renombra, hay
