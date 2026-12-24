@@ -9,7 +9,7 @@ import { STYLES, attrsOf, docOf, linesOf, noteSchema } from '../../lib/notes/edi
 import type { InlineStyle } from '../../lib/notes/editor/schema'
 import { currentKind, hasStyle, linkSpot, selectedLines, setLink, splitLine, splitPlain, toggleCheckAt } from '../../lib/notes/editor/commands'
 import { copiedSpecs, copiedText } from '../../lib/notes/editor/copy'
-import { insertLines, linesFromHtml, linesFromText, onlyLine } from '../../lib/notes/editor/paste'
+import { insertLines, onlyLine, pastedLines } from '../../lib/notes/editor/paste'
 import type { HtmlNode } from '../../lib/notes/editor/paste'
 import { backspace, notePlugins } from '../../lib/notes/editor/plugins'
 import { skipsWord } from '../../lib/notes/editor/tap'
@@ -126,13 +126,21 @@ export function openHref(raw: string | null) {
   else window.location.assign(href)
 }
 
-/** Lo pegado: con formato si lo trae. Una dirección sobre algo elegido lo convierte en enlace. */
-function paste(view: EditorView, data: DataTransfer | null, plain: boolean): boolean {
+/**
+ * Lo pegado: con formato si lo trae (con mayúsculas, el navegador ya manda solo el texto). Una dirección sobre algo elegido
+ * lo convierte en enlace.
+ */
+function paste(view: EditorView, data: DataTransfer | null, onNoText: () => void): boolean {
   if (!data) return false
-  const text = data.getData('text/plain')
-  const html = plain ? '' : data.getData('text/html')
-  const pasted = html.trim() ? linesFromHtml(new DOMParser().parseFromString(html, 'text/html').body as unknown as HtmlNode) : linesFromText(text)
-  if (!pasted.lines.length) return false
+  // Un enlace copiado puede traer solo la dirección.
+  const text = data.getData('text/plain') || data.getData('text/uri-list')
+  const html = data.getData('text/html').trim()
+  const pasted = pastedLines(html ? (new DOMParser().parseFromString(html, 'text/html').body as unknown as HtmlNode) : null, text)
+  if (!pasted.lines.length) {
+    if (html || data.files.length) onNoText()
+    // Atendido: si no, la librería lo intenta en un campo escondido, y ese viaje del foco se nota con el teclado fuera.
+    return true
+  }
   const alone = onlyLine(pasted)
   const { selection } = view.state
   if (alone && !selection.empty && linksIn(alone).some(({ from, to }) => from === 0 && to === alone.length)) {
@@ -144,6 +152,15 @@ function paste(view: EditorView, data: DataTransfer | null, plain: boolean): boo
   if (!tr) return false
   view.dispatch(tr.setMeta('paste', true).setMeta('uiEvent', 'paste'))
   return true
+}
+
+/** Lo que se suelta desde fuera entra como si se pegara ahí. Lo que ya era de la nota lo mueve la librería. */
+function drop(view: EditorView, event: DragEvent, onNoText: () => void): boolean {
+  const spot = view.dragging ? null : view.posAtCoords({ left: event.clientX, top: event.clientY })
+  if (!spot) return false
+  view.focus()
+  view.dispatch(view.state.tr.setSelection(Selection.near(view.state.doc.resolve(spot.pos))))
+  return paste(view, event.dataTransfer, onNoText)
 }
 
 /** El HTML que va al portapapeles: con listas y títulos de verdad, para cualquier otra app. */
@@ -208,13 +225,14 @@ export interface EditorOptions {
   label: string
   placeholder: string
   onLimit: () => void
+  /** Se ha pegado algo que no trae texto: una foto. */
+  onNoText: () => void
   /** Tras cada cambio de texto, de selección o de foco. */
   onUpdate: (view: EditorView, tr: Transaction | null) => void
 }
 
-export function createEditor(mount: HTMLElement, { lines, label, placeholder, onLimit, onUpdate }: EditorOptions): EditorView {
+export function createEditor(mount: HTMLElement, { lines, label, placeholder, onLimit, onNoText, onUpdate }: EditorOptions): EditorView {
   const doc = docOf(lines)
-  let shift = false
   let enterAt = 0
   let finger: number | null = null
   const view: EditorView = new EditorView(
@@ -232,22 +250,20 @@ export function createEditor(mount: HTMLElement, { lines, label, placeholder, on
         view.updateState(view.state.apply(tr))
         onUpdate(view, tr)
       },
-      handlePaste: (_view, event) => paste(view, event.clipboardData, shift),
+      handlePaste: (_view, event) => paste(view, event.clipboardData, onNoText),
+      handleDrop: (_view, event) => drop(view, event, onNoText),
       // Aquí se sabe que es un toque y dónde; el cursor lo coloca iOS después, antes del clic.
       handleClick: (_view, pos) => ((finger = pos), false),
       handleKeyPress: (current, event) =>
-        event.key === 'Enter' && !APPLE && !current.composing && (shift ? splitPlain : splitLine)(current.state, current.dispatch),
+        event.key === 'Enter' && !APPLE && !current.composing && (event.shiftKey ? splitPlain : splitLine)(current.state, current.dispatch),
       handleDOMEvents: {
         focus: () => (onUpdate(view, null), false),
         blur: () => (onUpdate(view, null), false),
-        // Pegar con mayúsculas es pegar sin formato, como en todas partes.
         keydown: (_view, event) => {
-          shift = event.shiftKey
           // Con una palabra a medio componer (229) el editor no la atiende: esa llega después como salto de línea.
           if (event.key === 'Enter' && event.keyCode !== 229) enterAt = Date.now()
           return false
         },
-        keyup: (_view, event) => ((shift = event.shiftKey), false),
         beforeinput: (current, event) => {
           const done = event.cancelable && withoutKey(current, event.inputType, Date.now() - enterAt < ENTER_KEY_MS)
           if (done) event.preventDefault()

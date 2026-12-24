@@ -29,6 +29,8 @@ interface NoteEditorOptions {
   /** Se sale con la nota vacía; `before`, lo que tenía al abrirla (`null` si se creó ahora). */
   onEmptied: (id: string, before: readonly NoteBlock[] | null) => void
   onLimit: () => void
+  /** Se ha pegado algo que no trae texto: una foto. */
+  onNoText: () => void
 }
 
 export interface NoteEditor {
@@ -54,7 +56,7 @@ const sameLines = (a: readonly NoteLine[], b: readonly NoteLine[]): boolean => a
  * El editor de la nota abierta y su guardado. Mientras se escribe manda el editor; el estado se pone al día al parar, y
  * lo que cambia por fuera (otro dispositivo, deshacer un aviso) se mezcla línea a línea sin mover el cursor.
  */
-export function useNoteEditor({ open, label, placeholder, onGone, onEmptied, onLimit }: NoteEditorOptions): NoteEditor {
+export function useNoteEditor({ open, label, placeholder, onGone, onEmptied, onLimit, onNoText }: NoteEditorOptions): NoteEditor {
   const { notes } = useAppState()
   const dispatch = useDispatch()
   const persister = usePersister()
@@ -66,8 +68,8 @@ export function useNoteEditor({ open, label, placeholder, onGone, onEmptied, onL
   const [writer] = useState(createWriter)
   const [tools, setTools] = useState<ToolState | null>(null)
   const [editing, setEditing] = useState(false)
-  const latest = useRef({ note, onGone, onEmptied, onLimit })
-  latest.current = { note, onGone, onEmptied, onLimit }
+  const latest = useRef({ note, onGone, onEmptied, onLimit, onNoText })
+  latest.current = { note, onGone, onEmptied, onLimit, onNoText }
 
   const save = useCallback(() => {
     if (!pending.current || !view.current) return
@@ -94,6 +96,7 @@ export function useNoteEditor({ open, label, placeholder, onGone, onEmptied, onL
       label,
       placeholder,
       onLimit: () => latest.current.onLimit(),
+      onNoText: () => latest.current.onNoText(),
       onUpdate: (current, tr) => {
         const next = readTools(current.state)
         setTools((now) => (sameTools(now, next) ? now : next))

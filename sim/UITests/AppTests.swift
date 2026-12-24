@@ -239,6 +239,54 @@ final class AppTests: XCTestCase {
         shot("77-opciones")
     }
 
+    /// Los botones de una nota con el teclado fuera: los de formato no lo sueltan, tampoco los apagados (deshacer hasta el
+    /// final), y en la cabecera vale el primer toque, aunque al soltarlo se corran los iconos.
+    func testTools() {
+        open()
+        tap("Notas")
+        pause(1)
+        tap("Nueva nota")
+        pause(1.5)
+        app.typeText("Para compartir\nMira esto")
+        pause(0.8)
+        // «esto», elegida con dos toques: en negrita y enlazada.
+        line("label == 'Mira esto'").coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).doubleTap()
+        pause(1)
+        tap("Formato del texto")
+        pause(0.6)
+        tap("Negrita")
+        pause(0.6)
+        shot("80-negrita")
+        tap("Enlace")
+        pause(1.2)
+        app.typeText("tasks.app")
+        pause(0.6)
+        shot("81-enlace")
+        tap("Enlazar")
+        pause(1.5)
+        shot("82-enlazada")
+        keyboardInfo("tras enlazar")
+        for _ in 0..<10 { tap("Deshacer") }
+        pause(0.6)
+        shot("83-deshecho")
+        XCTAssertTrue(app.keyboards.firstMatch.exists)
+        app.typeText("Para compartir\nHola")
+        pause(0.6)
+        tap("Más opciones")
+        pause(1.2)
+        shot("84-opciones-escribiendo")
+        XCTAssertTrue(button("Eliminar").exists)
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)).tap()
+        pause(1)
+        line("label == 'Hola'").tap()
+        pause(1.2)
+        tap("Compartir la nota")
+        let sheet = app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN {'ActivityListView', 'UIActivityContentView'}")).firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 30))
+        pause(1.5)
+        shot("85-compartir")
+    }
+
     /// La nota de una tarea: se crea desde su panel, se escribe y se vuelve.
     func testTaskNote() {
         open()

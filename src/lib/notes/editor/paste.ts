@@ -4,6 +4,7 @@ import { NodeSelection, TextSelection } from 'prosemirror-state'
 import type { EditorState, Transaction } from 'prosemirror-state'
 import type { NoteBlockKind, NoteLine, NoteSpan } from '../../../types'
 import { MAX_INDENT, NOTE_MARKS, blockText, canIndent, cleanHref, cleanSpans, newLine } from '../model'
+import { headingsBySize } from './headings'
 import { attrsOf, lineAttrs, lineType, nodeOf } from './schema'
 
 /** Lo que se pega, hecho líneas de la nota: de una web, de Notas, de un documento o de un texto con guiones. */
@@ -44,6 +45,8 @@ interface Style {
   marks: string
   href: string | null
   pre: boolean
+  /** La letra, en píxeles, si se sabe. */
+  size: number | null
   /** Listas abiertas alrededor. */
   depth: number
   list: NoteBlockKind
@@ -67,15 +70,25 @@ function marksOf(node: HtmlNode, marks: string): string {
   return [...NOTE_MARKS].filter((letter) => own.has(letter)).join('')
 }
 
+/** `font-size: 22.00px` o `font: 22.0px 'system-ui'`. */
+function sizeOf(node: HtmlNode): number | null {
+  const size = /(?:^|[;\s])font(?:-size)?:[^;]*?([\d.]+)(px|pt)/i.exec(attr(node, 'style'))
+  return size ? Number(size[1]) * (size[2]!.toLowerCase() === 'pt' ? 4 / 3 : 1) : null
+}
+
 const isCheckbox = (node: HtmlNode): boolean => node.nodeName.toUpperCase() === 'INPUT' && attr(node, 'type').toLowerCase() === 'checkbox'
 
 function listKind(node: HtmlNode): NoteBlockKind {
   if (node.nodeName.toUpperCase() === 'OL') return 'number'
-  return /dash/i.test(attr(node, 'class')) ? 'dash' : /check|todo|task/i.test(attr(node, 'class')) ? 'check' : 'bullet'
+  if (/dash/i.test(attr(node, 'class')) || /list-style-type:\s*hyphen/i.test(attr(node, 'style'))) return 'dash'
+  return /check|todo|task/i.test(attr(node, 'class')) ? 'check' : 'bullet'
 }
 
 class Builder {
   readonly lines: NoteLine[] = []
+  /** La letra más pequeña de cada línea; `null`, si de algo no se sabe. */
+  readonly sizes: (number | null)[] = []
+  private parts: (number | null)[] = []
   private spans: NoteSpan[] = []
   private open: Style | null = null
 
@@ -88,6 +101,7 @@ class Builder {
       const clean = style.pre || !afterSpace ? part : part.replace(/^ +/, '')
       if (!clean) return
       this.open ??= style
+      if (clean.trim()) this.parts.push(style.size)
       // Un título ya va en su letra: la negrita que traen casi todos sobra.
       const marks = HEADINGS.has(style.kind) ? style.marks.replace('b', '') : style.marks
       this.spans.push(style.href ? [clean, marks, style.href] : [clean, marks])
@@ -103,6 +117,8 @@ class Builder {
   end(force: Style | null = null) {
     const style = this.open ?? force
     const spans = cleanSpans(this.spans)
+    const size = this.parts.includes(null) ? null : Math.min(...(this.parts as number[]))
+    this.parts = []
     this.spans = []
     this.open = null
     if (!style || (!spans.length && !force)) return
@@ -111,6 +127,7 @@ class Builder {
     if (!text.length && !force) return
     const indent = canIndent(style.kind) ? Math.min(MAX_INDENT, style.indent) : 0
     this.lines.push({ ...newLine(style.kind, text), ...(indent ? { indent } : {}), ...(style.kind === 'check' && style.checked ? { checked: true } : {}) })
+    this.sizes.push(size)
   }
 }
 
@@ -123,12 +140,18 @@ function walk(node: HtmlNode, style: Style, out: Builder) {
   const name = node.nodeName.toUpperCase()
   if (SKIP.has(name) || isCheckbox(node)) return
   if (name === 'BR') {
-    out.breakLine(style)
+    // El que el navegador pone al final al copiar un párrafo entero no es una línea.
+    if (attr(node, 'class') !== 'Apple-interchange-newline') out.breakLine(style)
     return
   }
   const block = BLOCKS.has(name)
   if (block) out.end()
-  const next: Style = { ...style, marks: marksOf(node, style.marks), href: name === 'A' ? (cleanHref(attr(node, 'href')) ?? style.href) : style.href }
+  const next: Style = {
+    ...style,
+    marks: marksOf(node, style.marks),
+    href: name === 'A' ? (cleanHref(attr(node, 'href')) ?? style.href) : style.href,
+    size: sizeOf(node) ?? style.size,
+  }
   if (KINDS[name]) Object.assign(next, { kind: KINDS[name], pre: name === 'PRE' })
   const indent = Number(attr(node, 'data-indent'))
   if (indent > 0) next.indent = indent
@@ -145,7 +168,7 @@ function walk(node: HtmlNode, style: Style, out: Builder) {
   if (block) out.end()
 }
 
-const PLAIN: Style = { kind: 'body', indent: 0, checked: false, marks: '', href: null, pre: false, depth: 0, list: 'bullet' }
+const PLAIN: Style = { kind: 'body', indent: 0, checked: false, marks: '', href: null, pre: false, size: null, depth: 0, list: 'bullet' }
 
 /** `inline`: no había ningún párrafo (media frase copiada), así que se pega dentro de la línea. */
 export interface Pasted {
@@ -157,8 +180,8 @@ export function linesFromHtml(root: HtmlNode): Pasted {
   const out = new Builder()
   for (const child of children(root)) walk(child, PLAIN, out)
   out.end()
-  const inline = out.lines.length === 1 && out.lines[0]!.kind === 'body'
-  return { lines: out.lines, inline }
+  const lines = headingsBySize(out.lines, out.sizes)
+  return { lines, inline: lines.length === 1 && lines[0]!.kind === 'body' }
 }
 
 const PREFIXES: { test: RegExp; kind: NoteBlockKind; checked?: boolean }[] = [
@@ -186,6 +209,12 @@ export function linesFromText(text: string): Pasted {
     }
   })
   return { lines, inline: false }
+}
+
+/** Lo que trae el portapapeles: con formato si tiene texto. Una foto copiada de una web viene en HTML, pero sin él. */
+export function pastedLines(html: HtmlNode | null, text: string): Pasted {
+  const rich = html && linesFromHtml(html)
+  return rich?.lines.some((line) => blockText(line).trim()) ? rich : linesFromText(text)
 }
 
 /** Mete lo pegado en el sitio del cursor (o en lugar de lo elegido). */

@@ -107,6 +107,12 @@
   background: var(--accent-dim);
 }
 
+/* Lo apagado deja pasar el toque a su barra, que no suelta el teclado: deshacer hasta el final no lo esconde */
+.note-page__icon:disabled,
+.note-tool:disabled {
+  pointer-events: none;
+}
+
 .note-page__icon:disabled {
   opacity: 0.35;
 }

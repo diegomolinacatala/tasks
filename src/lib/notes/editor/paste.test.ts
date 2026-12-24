@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { NoteBlockKind, NoteLine } from '../../../types'
 import { blockText, newLine } from '../model'
 import { copiedSpecs, copiedText } from './copy'
-import { insertLines, linesFromHtml, linesFromText, onlyLine } from './paste'
+import { insertLines, linesFromHtml, linesFromText, onlyLine, pastedLines } from './paste'
 import type { HtmlNode, Pasted } from './paste'
 import { linesOf } from './schema'
 import { cursor, editorState, idsOf, show } from './testing'
@@ -67,6 +67,16 @@ describe('linesFromHtml', () => {
     expect(linesFromHtml(page).lines.map((item) => item.text)).toEqual([['aquí']])
   })
 
+  it('el salto que el navegador añade al copiar un párrafo entero no deja una línea de más', () => {
+    const end = () => h('br', { class: 'Apple-interchange-newline' })
+    const paragraph = linesFromHtml(h('body', {}, h('p', {}, 'Un párrafo'), end()))
+    expect(brief(paragraph)).toEqual(['body:Un párrafo'])
+    expect(paragraph.inline).toBe(true)
+    expect(brief(linesFromHtml(h('body', {}, h('ul', {}, h('li', {}, 'Pan')), end())))).toEqual(['bullet:Pan'])
+    // Los que sí estaban, se respetan.
+    expect(brief(linesFromHtml(h('body', {}, h('div', {}, 'Uno'), h('div', {}, h('br')), h('div', {}, 'Dos'))))).toEqual(['body:Uno', 'body:', 'body:Dos'])
+  })
+
   it('el código conserva sus espacios y sus líneas en blanco', () => {
     expect(brief(linesFromHtml(h('body', {}, h('pre', {}, h('code', {}, 'a:\n  b\n\nc')))))).toEqual(['mono:a:', 'mono:  b', 'mono:', 'mono:c'])
   })
@@ -74,6 +84,52 @@ describe('linesFromHtml', () => {
   it('una tabla es una línea por fila', () => {
     const table = h('table', {}, h('tr', {}, h('td', {}, 'Lunes'), h('td', {}, 'Pasta')), h('tr', {}, h('td', {}, 'Martes'), h('td', {}, 'Pescado')))
     expect(brief(linesFromHtml(h('body', {}, table)))).toEqual(['body:Lunes Pasta', 'body:Martes Pescado'])
+  })
+})
+
+/** Un renglón como los da iOS al pegar de Notas, Pages o Word: sin etiquetas de título, con su letra y su tamaño. */
+const sized = (size: number, text: string, more = 'font-weight: normal') =>
+  h('p', { style: `margin: 0.0px 0.0px 0.0px 0.0px; font: ${size}.0px 'system-ui'` }, h('span', { style: `font-family: 'system-ui'; ${more}; font-size: ${size}.00px` }, text))
+
+describe('lo que viene de Notas, Pages o Word', () => {
+  it('los títulos se conocen por el tamaño, y dejan su negrita', () => {
+    const list = h('ul', { style: 'list-style-type: disc' }, h('li', { style: "font: 17.0px 'system-ui'" }, h('span', { style: 'font-size: 17.00px' }, 'Pasaporte')))
+    const page = h('body', {}, sized(28, 'Viaje', 'font-weight: bold'), sized(22, 'Antes de salir', 'font-weight: bold'), '\n', list, sized(17, 'Y poco más', 'font-style: italic'))
+    expect(brief(linesFromHtml(page))).toEqual(['title:Viaje', 'heading:Antes de salir', 'bullet:Pasaporte', 'body:Y poco más'])
+    expect(linesFromHtml(page).lines.map((item) => item.text)).toEqual([['Viaje'], ['Antes de salir'], ['Pasaporte'], [['Y poco más', 'i']]])
+  })
+
+  it('un poco mayor, solo si va en negrita', () => {
+    expect(brief(linesFromHtml(h('body', {}, sized(20, 'Uno', 'font-weight: bold'), sized(20, 'Dos'), sized(17, 'tres'), sized(17, 'cuatro'))))).toEqual(['subheading:Uno', 'body:Dos', 'body:tres', 'body:cuatro'])
+  })
+
+  it('un título largo con poco texto debajo sigue siendo el título', () => {
+    expect(brief(linesFromHtml(h('body', {}, sized(28, 'Viaje a Lisboa con Carlota', 'font-weight: bold'), sized(17, 'Del 5 al 8'))))).toEqual(['title:Viaje a Lisboa con Carlota', 'body:Del 5 al 8'])
+    // El de Word no va en negrita, pero es mucho más grande.
+    expect(brief(linesFromHtml(h('body', {}, sized(37, 'Informe'), sized(15, 'Lo que se vio en la reunión'))))).toEqual(['title:Informe', 'body:Lo que se vio en la reunión'])
+  })
+
+  it('un mensaje no es un título por llevar al lado la hora en pequeño', () => {
+    expect(brief(linesFromHtml(h('body', {}, sized(16, 'Llego tarde'), sized(12, '12:45'))))).toEqual(['body:Llego tarde', 'body:12:45'])
+    expect(brief(linesFromHtml(h('body', {}, sized(16, 'ok'), sized(12, 'ayer a las 12:45'))))).toEqual(['body:ok', 'body:ayer a las 12:45'])
+    const contacts = ['Ibán', 'Sarita', 'Xoxi'].flatMap((name) => [sized(17, name), sized(13, '12 de marzo'), sized(13, 'Madrid')])
+    expect(brief(linesFromHtml(h('body', {}, ...contacts))).every((item) => item.startsWith('body:'))).toBe(true)
+  })
+
+  it('si no se sabe el tamaño de casi nada, no se adivina', () => {
+    const page = h('body', {}, h('p', {}, 'Un párrafo sin tamaño, con su letra de siempre'), sized(16, 'Nota', 'font-weight: bold'), sized(12, 'pie'))
+    expect(brief(linesFromHtml(page)).every((item) => item.startsWith('body:'))).toBe(true)
+  })
+
+  it('ni un párrafo largo, ni una palabra grande en una frase, ni un texto entero del mismo tamaño', () => {
+    const mixed = h('p', {}, h('span', { style: 'font-size: 30px' }, 'Ojo'), h('span', { style: 'font-size: 17px' }, ' con esto'))
+    expect(brief(linesFromHtml(h('body', {}, sized(24, 'a'.repeat(200)), mixed, sized(17, 'normal'), sized(17, 'normal')))).map((item) => item.split(':')[0])).toEqual(['body', 'body', 'body', 'body'])
+    expect(brief(linesFromHtml(h('body', {}, sized(28, 'Uno'), sized(28, 'Dos'))))).toEqual(['body:Uno', 'body:Dos'])
+    expect(linesFromHtml(h('body', {}, sized(28, 'Solo esto'))).inline).toBe(true)
+  })
+
+  it('las listas con guiones siguen siéndolo', () => {
+    expect(brief(linesFromHtml(h('body', {}, h('ul', { style: 'list-style-type: hyphen' }, h('li', {}, 'Pan')))))).toEqual(['dash:Pan'])
   })
 })
 
@@ -86,6 +142,29 @@ describe('linesFromText', () => {
   it('un solo renglón va tal cual, en la línea en que se está', () => {
     expect(linesFromText('- Pan')).toMatchObject({ inline: true, lines: [{ kind: 'body', text: ['- Pan'] }] })
     expect(linesFromText('').lines).toEqual([])
+  })
+})
+
+describe('pastedLines', () => {
+  const photo = h('body', {}, h('img', { src: 'https://tasks.app/foto.png', alt: 'Una foto' }))
+
+  it('con formato, si lo trae', () => {
+    expect(brief(pastedLines(h('body', {}, h('ul', {}, h('li', {}, 'Pan'))), '• Pan'))).toEqual(['bullet:Pan'])
+  })
+
+  it('sin él, o si su formato no trae texto, lo que haya escrito', () => {
+    expect(brief(pastedLines(null, 'Pan'))).toEqual(['body:Pan'])
+    expect(brief(pastedLines(photo, 'https://tasks.app/foto.png'))).toEqual(['body:https://tasks.app/foto.png'])
+  })
+
+  it('una foto sola no deja nada, tampoco con el salto de línea que le añade Safari', () => {
+    expect(pastedLines(photo, '').lines).toEqual([])
+    expect(pastedLines(null, '').lines).toEqual([])
+    const image = h('img', { src: 'https://tasks.app/foto.png' })
+    for (const page of [h('body', {}, image, h('br', { class: 'Apple-interchange-newline' })), h('body', {}, h('div', {}, image, h('br')))]) {
+      expect(pastedLines(page, '').lines).toEqual([])
+      expect(brief(pastedLines(page, 'https://tasks.app/foto.png'))).toEqual(['body:https://tasks.app/foto.png'])
+    }
   })
 })
 

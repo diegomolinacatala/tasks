@@ -38,6 +38,7 @@ const COPY = {
     compose: 'Nueva nota',
     created: 'Creada: ',
     limit: 'Esta nota ya no admite más texto.',
+    noText: 'Las notas son solo de texto.',
     gone: 'Esta nota ya no está.',
     emptied: 'Nota vacía eliminada',
     undo: 'Deshacer',
@@ -58,6 +59,7 @@ const COPY = {
     compose: 'New note',
     created: 'Created: ',
     limit: 'This note can’t hold any more text.',
+    noText: 'Notes are text only.',
     gone: 'This note is gone.',
     emptied: 'Empty note deleted',
     undo: 'Undo',
@@ -102,6 +104,7 @@ export function NotePage({ open, inline, back, onBack }: NotePageProps) {
       haptic('warning')
       toast({ message: copy.limit })
     },
+    onNoText: () => toast({ message: copy.noText }),
     onGone: () => {
       // Si se acaba de borrar desde aquí, ya se ha dicho.
       if (leaving.current) return
@@ -147,8 +150,14 @@ export function NotePage({ open, inline, back, onBack }: NotePageProps) {
     if (editor && command(editor.state, editor.dispatch)) save()
   }
 
-  const share = async () => {
+  /** En el móvil, lo que se abre desde la cabecera suelta antes el teclado. */
+  const settle = () => {
     save()
+    if (!inline) view.current?.dom.blur()
+  }
+
+  const share = async () => {
+    settle()
     const text = plainText(lines())
     const title = note ? noteTitle(note) : ''
     try {
@@ -206,7 +215,7 @@ export function NotePage({ open, inline, back, onBack }: NotePageProps) {
   }
 
   const openMenu = () => {
-    save()
+    settle()
     setMenu(true)
   }
 
@@ -219,7 +228,8 @@ export function NotePage({ open, inline, back, onBack }: NotePageProps) {
             {back}
           </button>
         )}
-        <span className="note-page__actions">
+        {/* Si el foco se fuera ya al apoyar el dedo, «Listo» desaparecería, los iconos se correrían y el toque caería al lado */}
+        <span className="note-page__actions" onMouseDown={inline ? undefined : (event) => event.preventDefault()}>
           <button type="button" className="note-page__icon" aria-label={copy.share} disabled={!note} onClick={() => void share()}>
             <IconShare size={21} />
           </button>
