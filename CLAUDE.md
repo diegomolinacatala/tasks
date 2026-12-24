@@ -562,11 +562,10 @@ extremo a extremo lo que se sincroniza entre tus dispositivos y las cestas compa
 
 **Pendiente, en este orden**
 
-0. **Enviar la 2.0 a revisión.** En App Store Connect está todo puesto y guardado en los dos idiomas (textos, nueve
-   capturas, notas), pero la sesión del navegador caducó antes del último paso (24/12/2026). Tiene puesta la compilación 68:
-   cambiarla por la **77** (o la 2.0 más alta), *Guardar*, *Añadir a revisión* y *Enviar a App Review* (`docs/app-store.md`
-   §9.14, pasos 6 y 7). Se publica sola al aprobarse; entonces, `MARKETING_VERSION` a **2.1** antes del siguiente push que
-   toque la app (sin eso, también fallaría la compilación programada del 1 de enero).
+0. **La 2.0 está en revisión** (enviada el 24/12/2026 a las 8:56 con la compilación **77**; textos, nueve capturas y notas en
+   los dos idiomas). Se publica sola al aprobarse; entonces, `MARKETING_VERSION` a **2.1** antes del siguiente push que toque
+   la app (sin eso, también fallaría la compilación programada del 1 de enero). Si Apple la rechaza, el arreglo va en otra
+   2.0: subirla, *eliminar esta versión del proceso de revisión*, cambiar la compilación y volver a enviar (§9.14).
 0. **Probar la 2.0 en el iPhone** (TestFlight): escribir una nota (que el teclado salga en el mismo toque, que la barra
    de formato vaya pegada a él y que no salga la de iOS con las flechas), dictar dentro de una nota, pegar algo de Safari
    y de Notas, tirar desde el borde izquierdo para volver; el widget **Notas** (pequeño, grande y bloqueo), el acceso

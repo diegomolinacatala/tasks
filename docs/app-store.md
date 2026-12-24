@@ -12,7 +12,7 @@ actualizaciones. Los pasos marcados con **(tú)** necesitan tu cuenta de Apple o
 | 2 Probar en el iPhone | A grandes rasgos: «funciona medio decente». Widget, Siri, tres toques atrás y aviso al salir de un lugar, bien. Falta el resto de la lista |
 | Unir `capacitor` con `main` | Hecho (17/09/2026). El Worker se despliega solo desde `main` |
 | 6 Publicar en la App Store | Hecho. En la App Store desde el 27/09/2026: la 1.0 con la compilación 24, tras dos rechazos (§7 y §8) |
-| 9 Actualizaciones | 1.9 publicada (compilación 63). La 2.0, las notas, lista para enviar: faltan los pasos 6 y 7 de §9.14 |
+| 9 Actualizaciones | 1.9 publicada (compilación 63). La 2.0, las notas, en revisión desde el 24/12/2026 (compilación 77, §9.14) |
 
 ## 1. Primera compilación en TestFlight
 
@@ -1384,10 +1384,12 @@ lámina *Notas* (versión 9 de `PLATE_SINCE`). Privacidad (§4): sin cambios.
 4. **Información para el equipo de revisión de apps** → **Notas**: las de §5, enteras. **Guardar**.
 5. *Información de la página del producto*, a la derecha, el idioma → **Inglés (EE. UU.)** → los mismos cuatro campos
    de §3.1 y la URL de soporte `…/support.html` → **Guardar**.
-6. **Compilación** → quitar la que haya (el **−** rojo al pasar por encima) → **Añadir compilación** → la **2.0** más alta.
-   Cifrado: *Ninguno de los algoritmos mencionados*. El 24/12/2026 quedaron hechos los pasos 1 a 5, con la compilación 68
-   puesta: cambiarla por la **77** (o la más alta), que arregla las casillas con el teclado del iPhone. **Guardar**.
-7. **Añadir a revisión** → **Enviar a App Review**. Aprobada: subir `MARKETING_VERSION` a 2.1.
+6. **Compilación** → **Añadir compilación** → la **2.0** más alta (si había otra, antes el **−** rojo de su derecha). La
+   lista se carga con la página: si falta la que acaba de procesarse, recargar. Cifrado, si pregunta: *Ninguno de los
+   algoritmos mencionados*. **Guardar**.
+7. **Añadir a revisión** → comprobar que pone `2.0 (77)` → **Enviar a revisión**. Aprobada: subir `MARKETING_VERSION` a 2.1.
+
+Enviada el 24/12/2026 a las 8:56 con la **77**, publicación automática.
 
 **Novedades de esta versión**
 
