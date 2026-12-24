@@ -552,18 +552,21 @@ extremo a extremo lo que se sincroniza entre tus dispositivos y las cestas compa
     También con **dos dispositivos vinculados** (dos navegadores contra el Worker local: emparejar, la misma nota abierta
     en los dos y escribiendo a la vez, la red cortada y de vuelta, eliminarla con el otro mirándola), **actualizando** con
     los datos de la 1.9, y tocando y escribiendo al azar (unas 2.200 acciones; lo guardado siempre fue lo que se veía).
-    El último fallo lo encontró el simulador: con el teclado de un teléfono (iPhone y Android), Intro en una casilla
-    pegaba lo siguiente a la anterior y dejaba un hueco (`CheckView.ignoreMutation`). La **68 lo lleva**; la 70 y la 71, no.
-    Lo que solo se puede ver en el iPhone de verdad, en "Pendiente".
+    Los últimos fallos los encontraron el simulador y comparar el editor con los teclados de los teléfonos: Intro en una
+    casilla pegaba lo siguiente a la anterior (`CheckView.ignoreMutation`); «nueva línea» al dictar se salía de la lista, e
+    Intro con una palabra a medio componer borraba lo de detrás (`withoutKey`, en `editorView.ts`); tocar el espacio de
+    antes de la última palabra de una línea llevaba el cursor varias más abajo (`skipsWord`); lo pegado perdía el formato
+    (la mayúscula automática pasaba por «pegar sin formato») y, de Safari, algún espacio (`spaces.ts`); y Compartir y «…»
+    ignoraban el primer toque con el teclado fuera. La compilación **68 los lleva**; la **77**, no. Lo que solo se puede ver
+    en el iPhone de verdad, en "Pendiente".
 
 **Pendiente, en este orden**
 
-0. **Enviar la 2.0 a revisión.** En App Store Connect está todo puesto en los dos idiomas (textos, nueve capturas, notas),
-   pero con la compilación 68: cambiarla por la **70 o la 71** (el mismo código), *Guardar*, *Añadir a revisión* y *Enviar a
-   App Review*. Se publica sola al aprobarse; entonces, `MARKETING_VERSION` a **2.1** antes del siguiente push que toque la
-   app (sin eso, también fallaría la compilación programada del 1 de enero).
-0. Cosmético: detrás del teclado del iPhone se adivina, desenfocada, la lista de notas (`.note-page::after` no siempre llega
-   a pintarse ahí). Y `testQuickActions` falla a ratos porque el simulador pierde el toque en el menú del icono.
+0. **Enviar la 2.0 a revisión.** En App Store Connect está todo puesto y guardado en los dos idiomas (textos, nueve
+   capturas, notas), pero la sesión del navegador caducó antes del último paso (24/12/2026). Tiene puesta la compilación 68:
+   cambiarla por la **77** (o la 2.0 más alta), *Guardar*, *Añadir a revisión* y *Enviar a App Review* (`docs/app-store.md`
+   §9.14, pasos 6 y 7). Se publica sola al aprobarse; entonces, `MARKETING_VERSION` a **2.1** antes del siguiente push que
+   toque la app (sin eso, también fallaría la compilación programada del 1 de enero).
 0. **Probar la 2.0 en el iPhone** (TestFlight): escribir una nota (que el teclado salga en el mismo toque, que la barra
    de formato vaya pegada a él y que no salga la de iOS con las flechas), dictar dentro de una nota, pegar algo de Safari
    y de Notas, tirar desde el borde izquierdo para volver; el widget **Notas** (pequeño, grande y bloqueo), el acceso
@@ -721,6 +724,10 @@ de los widgets, la app de noche y la pinta de los widgets (`sim/Host` los enseñ
 `ios/App/TasksWidget`). No sirve para lo que pide un iPhone de verdad: Siri, el micrófono, la vibración, los avisos por
 lugar, los widgets en la pantalla de bloqueo ni lo fluida que va. Para mirar otra cosa, una función `test…` más:
 `tap("Etiqueta")`, `app.typeText("…")`, `shot("nombre")`. No habla con el servidor de verdad (sin `VITE_PUSH_API`).
+`testLists` y `testTools` escriben, dan formato y tocan los botones con el teclado del iPhone: pasarlas siempre que cambie el
+editor de notas. Dos cosas son del simulador o de iOS, no de la app: `testQuickActions` falla suelta cuando se pierde el
+toque en el menú del icono, y un toque a una línea o menos del cursor a veces no lo mueve (en un campo nativo pasa igual, 2
+de cada 35).
 
 ### Colaboradores
 
@@ -1121,12 +1128,19 @@ con formato en líneas, carpetas y buscador; sin imágenes, tablas ni dibujos. T
   `useOpenNote` en `App`), que entra por la derecha y vuelve tirando del borde izquierdo. Mide `visualViewport`: ocupa lo
   que deja libre el teclado, y la barra de formato queda pegada a él. Una nueva se pinta **en el mismo toque** (`flushSync`)
   y sube en su sitio, porque Safari solo saca el teclado si lo que se enfoca ya está en la pantalla. En el iPhone,
-  `TasksNative.setKeyboardBar` quita la barra de los formularios de iOS (las flechas y «OK») mientras se está en Notas.
+  `TasksNative.setKeyboardBar` quita la barra de los formularios de iOS (las flechas y «OK») mientras se está en Notas. Un
+  botón que se usa mientras se escribe no suelta el foco al apoyar el dedo (`onMouseDown` con `preventDefault`): si lo
+  suelta, lo que solo se ve escribiendo desaparece, los demás se corren y el toque cae al lado.
 - **El editor** (ProseMirror; la lógica en `lib/notes/editor/`, con tests sin navegador; `editorView.ts` es el pegamento):
   el esquema es una lista de líneas, no cajas anidadas, así que sangrar, cambiar de tipo o mezclar lo que llega de fuera
   toca solo esas líneas. `commands.ts` (Intro sale de la lista en una línea vacía, retroceso quita primero la viñeta…),
   `plugins.ts` («- », «* », «1. » y «[] » hacen lista; números y direcciones se pintan y no se guardan; atajos de teclado),
-  `paste.ts` (de una web, de Notas, de Google Docs o texto con guiones), `copy.ts` (HTML de verdad al copiar).
+  `paste.ts` (de una web, de Notas, de Google Docs o texto con guiones; soltar algo de fuera es pegarlo ahí, y una foto, que
+  no trae texto, solo avisa), `headings.ts` (los títulos de Notas, Pages o Word llegan sin etiqueta: por el tamaño de la
+  letra), `spaces.ts` (al copiar de Safari se pierde el espacio del final de un renglón si sigue un enlace o una negrita; se
+  recupera del texto sin formato), `copy.ts` (HTML de verdad al copiar), `tap.ts` (el cursor tras un toque). En un iPhone el
+  cursor lo mueve iOS: al borde de la palabra tocada, y entre las dos últimas de una línea se equivoca de línea (fallo de
+  WebKit), así que `settleTap` lo devuelve bajo el dedo.
 - **Guardar** (`useNoteEditor`): mientras se escribe manda el editor; se guarda al parar 0,7 s, cada 4 s sin parar, al
   soltar el teclado y al pasar a segundo plano (`flushSync` y `persister.flush`). `note/edit` lleva `base` (lo último que
   vieron el editor y el estado): si mientras tanto ha llegado algo que el editor aún no enseña (espera a que el teclado
