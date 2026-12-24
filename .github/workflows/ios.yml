@@ -81,16 +81,26 @@ jobs:
   # main y capacitor (push, "Run workflow" sobre ellas y la compilación programada, que corre en
   # main): firma y sube a TestFlight. Las claves de App Store Connect viven en el entorno
   # "produccion", que solo admite esas dos ramas, protegidas: solo entra lo que aprueba Diego.
+  #
+  # En un Mac de Intel, con el mismo Xcode que los de Apple: GitHub se queda a veces sin estos y a
+  # los 15 minutos da el trabajo por perdido ("not acquired by Runner of type hosted"). Si tampoco
+  # hay de Intel, lo intenta "otro-mac".
   build:
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/capacitor'
-    runs-on: macos-26
-    timeout-minutes: 45
+    runs-on: macos-26-intel
+    timeout-minutes: 60
     environment: produccion
-    env:
+    outputs:
+      started: ${{ steps.start.outputs.started }}
+    env: &firma
       HAS_SIGNING: ${{ secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && vars.APPLE_TEAM_ID != '' }}
       PROJECT: ios/App/App.xcodeproj
       ARCHIVE: ${{ github.workspace }}/build/Tasks.xcarchive
-    steps:
+    steps: &pasos
+      - name: Hay Mac
+        id: start
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@v5
 
       - uses: actions/setup-node@v5
@@ -192,3 +202,13 @@ jobs:
       - name: Borrar la clave
         if: always()
         run: rm -rf "$RUNNER_TEMP/keys"
+
+  # Lo mismo en un Mac de Apple, solo si el de arriba no llegó a empezar.
+  otro-mac:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result != 'skipped' && needs.build.outputs.started != 'true' }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    environment: produccion
+    env: *firma
+    steps: *pasos
