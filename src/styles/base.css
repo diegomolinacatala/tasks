@@ -38,6 +38,7 @@ input,
 textarea {
   font: inherit;
   color: inherit;
+  caret-color: var(--accent);
   background: none;
   border: 0;
   /* 16px evita el zoom automático de iOS al enfocar */

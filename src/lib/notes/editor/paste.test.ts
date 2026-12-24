@@ -67,6 +67,13 @@ describe('linesFromHtml', () => {
     expect(linesFromHtml(page).lines.map((item) => item.text)).toEqual([['aquí']])
   })
 
+  it('los espacios que el navegador endurece junto a una negrita vuelven a ser normales', () => {
+    const safari = () => h('span', { class: 'Apple-converted-space' }, '\u00a0')
+    const chrome = () => h('span', {}, '\u00a0')
+    const page = h('p', {}, 'En', safari(), h('b', {}, 'Ajustes'), chrome(), 'está a 5\u00a0km', safari())
+    expect(linesFromHtml(h('body', {}, page)).lines[0]!.text).toEqual(['En ', ['Ajustes', 'b'], ' está a 5\u00a0km'])
+  })
+
   it('el salto que el navegador añade al copiar un párrafo entero no deja una línea de más', () => {
     const end = () => h('br', { class: 'Apple-interchange-newline' })
     const paragraph = linesFromHtml(h('body', {}, h('p', {}, 'Un párrafo'), end()))
@@ -155,6 +162,29 @@ describe('pastedLines', () => {
   it('sin él, o si su formato no trae texto, lo que haya escrito', () => {
     expect(brief(pastedLines(null, 'Pan'))).toEqual(['body:Pan'])
     expect(brief(pastedLines(photo, 'https://tasks.app/foto.png'))).toEqual(['body:https://tasks.app/foto.png'])
+  })
+
+  it('recupera del texto sin formato el espacio que Safari pierde al final de un renglón', () => {
+    const link = h('a', { href: 'https://tasks.app' }, 'política')
+    const list = h('ul', {}, h('li', {}, 'Abre ', h('b', {}, 'Ajustes'), '→ ', h('b', {}, 'Copias'), ' o', h('small', {}, 'Avisos')))
+    const page = h('body', {}, h('p', {}, 'Está en la', link, '.'), list, h('p', {}, h('b', {}, 'Fin'), h('i', {}, 'de todo')))
+    const { lines } = pastedLines(page, 'Está en la política.\n\n\t•\tAbre Ajustes → Copias o Avisos\n\nFin de todo\n')
+    expect(lines.map((item) => item.text)).toEqual([
+      ['Está en la ', ['política', '', 'https://tasks.app'], '.'],
+      ['Abre ', ['Ajustes', 'b'], ' → ', ['Copias', 'b'], ' o Avisos'],
+      [['Fin', 'b'], ' ', ['de todo', 'i']],
+    ])
+  })
+
+  it('no inventa espacios: ni donde no los hay ni si el texto no coincide', () => {
+    const page = h('body', {}, h('p', {}, h('b', {}, 'Hola'), ', 👋🏽', h('b', {}, 'mundo'), ' y  más'))
+    const same = linesFromHtml(page).lines[0]!.text
+    expect(pastedLines(page, 'Hola, 👋🏽mundo y más').lines[0]!.text).toEqual(same)
+    expect(pastedLines(page, 'Otra cosa').lines[0]!.text).toEqual(same)
+    expect(pastedLines(page, '').lines[0]!.text).toEqual(same)
+    // «de» no es el final de «verdad» y el principio de «entera».
+    const short = h('body', {}, h('p', {}, 'Otra cosa'), h('p', {}, 'de'))
+    expect(pastedLines(short, 'verdad entera\nde').lines[1]!.text).toEqual(['de'])
   })
 
   it('una foto sola no deja nada, tampoco con el salto de línea que le añade Safari', () => {

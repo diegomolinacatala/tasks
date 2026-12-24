@@ -6,6 +6,7 @@ import type { NoteBlockKind, NoteLine, NoteSpan } from '../../../types'
 import { MAX_INDENT, NOTE_MARKS, blockText, canIndent, cleanHref, cleanSpans, newLine } from '../model'
 import { headingsBySize } from './headings'
 import { attrsOf, lineAttrs, lineType, nodeOf } from './schema'
+import { restoreSpaces } from './spaces'
 
 /** Lo que se pega, hecho líneas de la nota: de una web, de Notas, de un documento o de un texto con guiones. */
 
@@ -76,6 +77,13 @@ function sizeOf(node: HtmlNode): number | null {
   return size ? Number(size[1]) * (size[2]!.toLowerCase() === 'pt' ? 4 / 3 : 1) : null
 }
 
+/** Al copiar, Safari y Chrome cambian por uno duro cada espacio pegado a una negrita o a un enlace. */
+const isHardenedSpace = (node: HtmlNode): boolean =>
+  node.nodeName.toUpperCase() === 'SPAN' &&
+  node.childNodes.length === 1 &&
+  node.childNodes[0]!.nodeValue === '\u00a0' &&
+  (attr(node, 'class') === 'Apple-converted-space' || !(attr(node, 'class') || attr(node, 'style')))
+
 const isCheckbox = (node: HtmlNode): boolean => node.nodeName.toUpperCase() === 'INPUT' && attr(node, 'type').toLowerCase() === 'checkbox'
 
 function listKind(node: HtmlNode): NoteBlockKind {
@@ -142,6 +150,10 @@ function walk(node: HtmlNode, style: Style, out: Builder) {
   if (name === 'BR') {
     // El que el navegador pone al final al copiar un párrafo entero no es una línea.
     if (attr(node, 'class') !== 'Apple-interchange-newline') out.breakLine(style)
+    return
+  }
+  if (isHardenedSpace(node)) {
+    out.add(' ', style)
     return
   }
   const block = BLOCKS.has(name)
@@ -214,7 +226,8 @@ export function linesFromText(text: string): Pasted {
 /** Lo que trae el portapapeles: con formato si tiene texto. Una foto copiada de una web viene en HTML, pero sin él. */
 export function pastedLines(html: HtmlNode | null, text: string): Pasted {
   const rich = html && linesFromHtml(html)
-  return rich?.lines.some((line) => blockText(line).trim()) ? rich : linesFromText(text)
+  if (!rich?.lines.some((line) => blockText(line).trim())) return linesFromText(text)
+  return { ...rich, lines: restoreSpaces(rich.lines, text) }
 }
 
 /** Mete lo pegado en el sitio del cursor (o en lugar de lo elegido). */
