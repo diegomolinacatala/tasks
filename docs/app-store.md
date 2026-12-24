@@ -3,7 +3,7 @@
 Todo lo que hace falta para pasar de la rama `capacitor` a la app instalada, publicarla y sacar
 actualizaciones. Los pasos marcados con **(tú)** necesitan tu cuenta de Apple o de GitHub.
 
-| Paso | Estado (28/09/2026) |
+| Paso | Estado (24/12/2026) |
 |---|---|
 | 1.1–1.4 Identificador, app, clave y secretos | Hecho. App **Tasks: tareas y lugares**, Apple ID `6812776586`, Team ID `APD54YM4F3` |
 | 1.5 Compilación en TestFlight | Hecho. La 9 trae el widget, la 10 la acción de Atajos y la 12 apuntar sin abrir la app (§2.1) y la 13 el sonido de los avisos por hora |
@@ -12,7 +12,7 @@ actualizaciones. Los pasos marcados con **(tú)** necesitan tu cuenta de Apple o
 | 2 Probar en el iPhone | A grandes rasgos: «funciona medio decente». Widget, Siri, tres toques atrás y aviso al salir de un lugar, bien. Falta el resto de la lista |
 | Unir `capacitor` con `main` | Hecho (17/09/2026). El Worker se despliega solo desde `main` |
 | 6 Publicar en la App Store | Hecho. En la App Store desde el 27/09/2026: la 1.0 con la compilación 24, tras dos rechazos (§7 y §8) |
-| 9 Actualizaciones | 1.3 aprobada (compilación 30). Versión en curso: 1.4, se envía la compilación 35 (§9.6) |
+| 9 Actualizaciones | 1.9 publicada (compilación 63). Versión en curso: 2.0, las notas (§9.14) |
 
 ## 1. Primera compilación en TestFlight
 
@@ -255,22 +255,25 @@ No abre la app: el widget, el número del icono y los avisos quedan al día solo
 **Palabras clave** (100 caracteres, sin marcas ajenas: Apple rechaza nombres de otras empresas):
 
 ```
-recordatorios,pendientes,lista,compra,rutinas,hábitos,ubicación,dictado,agenda,widget,calendario
+recordatorios,pendientes,lista,compra,notas,bloc,rutinas,hábitos,dictado,agenda,widget,calendario
 ```
 
-(96 caracteres. Desde la 1.8, «compra» por la cesta, en lugar de «voz» y «siri»: «dictado» ya busca lo mismo. Hasta la 1.7:
+(97 caracteres. Desde la 2.0, «notas» y «bloc» en lugar de «ubicación»: «lugares» ya está en el nombre. Desde la 1.8, «compra» por la cesta, en lugar de «voz» y «siri»: «dictado» ya busca lo mismo. Hasta la 1.7:
 `recordatorios,pendientes,lista,rutinas,hábitos,ubicación,dictado,voz,siri,agenda,widget,calendario`. Hasta la 1.1: `recordatorios,pendientes,lista,to-do,ubicación,lugar,dictado,voz,siri,agenda,semana,avisos`;
 "lugar" y "avisos" ya están en el nombre y el subtítulo, que Apple también indexa.)
 
-**Descripción** (desde la 1.8; ordenada como las capturas: primero lo que la hace distinta)
+**Descripción** (desde la 2.0; ordenada como las capturas: primero lo que la hace distinta)
 
 ```
-Apunta tus tareas como las dirías y olvídate de configurar nada. Sin cuentas: todo se queda en tu iPhone, salvo lo que tú decidas compartir, cifrado de punta a punta.
+Apunta tus tareas como las dirías, sin configurar nada, y ten tus notas al lado. Sin cuentas: todo se queda en tu iPhone, salvo lo que tú decidas compartir, cifrado de punta a punta.
 
 Escribe «cena con Carlota el viernes a las 9» y Tasks pone el día, la hora y el aviso. Escribe «comprar pan al pasar por Mercadona» y te avisa cuando llegas.
 
 ESCRIBE O DICTA, COMO HABLAS
 Una frase basta: el día, la hora, la duración y los avisos salen solos. Toca el micrófono y dilo de corrido, también desde la pantalla de bloqueo con el widget Dictar. «Cada día a las 10» la convierte en rutina.
+
+NOTAS, JUNTO A TUS TAREAS
+Títulos, listas, casillas que se marcan con el dedo, carpetas y un buscador que mira dentro. Una línea pasa a tus tareas de un toque, con su día y su hora, y cualquier tarea puede llevar su nota. Lo que eliminas se guarda 30 días.
 
 CADA COSA A SU HORA
 Tus tareas, tus rutinas y tu calendario de Google, iCloud u Outlook en un mismo horario, con el tiempo libre entre medias. Mantén pulsada una tarea y suéltala a la hora que quieras: ahí mismo eliges cuánto dura. Lo que coincide se ve en paralelo, y tus eventos se mueven y se tachan desde la Agenda. Si quieres, tus tareas con hora pasan al calendario que elijas. Tira de la semana hacia abajo y se abre el mes entero.
@@ -288,7 +291,7 @@ HÁBITOS DE UN TOQUE
 Lo que se repite —«tomar creatina cada día», «gimnasio los lunes y jueves»— va aparte, con su emoji y su racha. Cada día amanecen sin tachar, a la hora que tú elijas, y se tachan de un toque, también desde la pantalla de bloqueo. ¿Se te olvidó algún día? Márcalo en su historial.
 
 SIN ABRIR LA APP
-Widgets de Hoy, de la Bandeja, de tus rutinas y del micrófono. «Oye Siri, apunta en Tasks» y dilo de corrido, incluso con el iPhone bloqueado.
+Widgets de Hoy, de la Bandeja, de tus notas, de tus rutinas y del micrófono. «Oye Siri, apunta en Tasks» y dilo de corrido, incluso con el iPhone bloqueado.
 
 TÁCHALA DESDE EL AVISO
 Dile cuánto dura —«gimnasio a las 7 durante una hora»— y al terminar te pregunta si has acabado. Un toque en «Sí, hecha» y listo. Marca o pospón cualquier aviso desde la propia notificación.
@@ -309,13 +312,13 @@ TU OPINIÓN CUENTA
 Desde Ajustes, rodea con el dedo cualquier parte de la app y cuéntanos qué cambiarías.
 
 PRIVADA
-Sin registro, sin publicidad, sin rastreo. Tus tareas, tus lugares y tu ubicación se quedan en tu iPhone; si vinculas otro dispositivo o compartes una cesta, viajan cifrados y el servidor no puede leerlos. Las estadísticas anónimas, solo si las aceptas, y nunca con lo que escribes.
+Sin registro, sin publicidad, sin rastreo. Tus tareas, tus notas, tus lugares y tu ubicación se quedan en tu iPhone; si vinculas otro dispositivo o compartes una cesta, viajan cifrados y el servidor no puede leerlos. Las estadísticas anónimas, solo si las aceptas, y nunca con lo que escribes.
 ```
 
 **Texto promocional** (170 caracteres; se cambia sin versión nueva)
 
 ```
-Nuevo: Tasks en tu ordenador, vinculado a tu iPhone con un código, y cestas de la compra compartidas con tu piso o tu familia. Todo cifrado.
+Nuevo: Notas. Títulos, listas, casillas y carpetas al lado de tus tareas, y una línea pasa a tarea de un toque. También en tu ordenador, cifradas.
 ```
 
 ### 3.1 Ficha en inglés (desde la 1.4)
@@ -339,21 +342,25 @@ inglés (o la tienda de un país de habla inglesa) la verá así.
 | Support URL | https://diegomolinacatala.github.io/tasks/support.html |
 | Privacy Policy URL | https://diegomolinacatala.github.io/tasks/privacy.html |
 
-**Keywords** (97 caracteres; desde la 1.8, «grocery» en lugar de «voice» y «day»):
+**Keywords** (99 caracteres; desde la 2.0, «notes» y «memo» en lugar de «location»; desde la 1.8, «grocery» en
+lugar de «voice» y «day»):
 
 ```
-reminders,to-do,todo,list,grocery,routines,habits,location,dictation,siri,planner,widget,calendar
+reminders,to-do,todo,list,grocery,notes,memo,routines,habits,dictation,siri,planner,widget,calendar
 ```
 
 **Description**
 
 ```
-Jot down your tasks the way you’d say them, with nothing to set up. No accounts: everything stays on your iPhone, except what you choose to share, end-to-end encrypted.
+Jot down your tasks the way you’d say them, with nothing to set up, and keep your notes right next to them. No accounts: everything stays on your iPhone, except what you choose to share, end-to-end encrypted.
 
 Type “dinner with Carlota on Friday at 9pm” and Tasks sets the day, the time and the reminder. Type “buy bread when I get to the supermarket” and it reminds you as you arrive.
 
 TYPE OR DICTATE, THE WAY YOU TALK
 One sentence is enough: the day, the time, how long it lasts and the reminders fill themselves in. Tap the microphone and say it in one go, even from the Lock Screen with the Dictate widget. “Every day at 10” turns it into a routine.
+
+NOTES, NEXT TO YOUR TASKS
+Titles, lists, checkboxes you tick with your finger, folders and a search that looks inside. Any line becomes a task with one tap, with its day and time, and any task can have its own note. What you delete is kept for 30 days.
 
 EVERYTHING AT ITS TIME
 Your tasks, your routines and your Google, iCloud or Outlook calendar in one schedule, with your free time in between. Hold a task and drop it at the time you want: pick how long it takes right there. Things at the same time show side by side, and your events can be moved and checked off from the Agenda. If you like, your timed tasks go to the calendar you choose. Pull the week down to open the whole month.
@@ -371,7 +378,7 @@ HABITS, ONE TAP AWAY
 What repeats —“take creatine every day”, “gym on Mondays and Thursdays”— goes apart, with its emoji and its streak. Every day they start unchecked, at the time you choose, and you check them off with one tap, even from the Lock Screen. Forgot a day? Mark it in its history.
 
 NO NEED TO OPEN IT
-Today, Inbox, Routines and microphone widgets. “Hey Siri, add to Tasks” and say it in one go, even with your iPhone locked.
+Today, Inbox, Notes, Routines and microphone widgets. “Hey Siri, add to Tasks” and say it in one go, even with your iPhone locked.
 
 CHECK IT OFF FROM THE ALERT
 Tell it how long it lasts —“gym at 7 for an hour”— and when it ends it asks if you’re done. One tap on “Yes, done” and that’s it. Mark or snooze any reminder right from the notification.
@@ -392,37 +399,39 @@ YOUR SAY
 From Settings, circle any part of the app and tell us what you’d change.
 
 PRIVATE
-No sign-up, no ads, no tracking. Your tasks, places and location stay on your iPhone; if you link another device or share a basket, they travel encrypted and the server can’t read them. Anonymous statistics only if you agree, and never with what you write.
+No sign-up, no ads, no tracking. Your tasks, notes, places and location stay on your iPhone; if you link another device or share a basket, they travel encrypted and the server can’t read them. Anonymous statistics only if you agree, and never with what you write.
 ```
 
 **Promotional Text** (opcional)
 
 ```
-New: Tasks on your computer, linked to your iPhone with a code, and shopping baskets shared with your flatmates or family. All encrypted.
+New: Notes. Titles, lists, checkboxes and folders next to your tasks, and any line becomes a task with one tap. On your computer too, encrypted.
 ```
 
-**Capturas** (desde la 1.9): Apple exige al menos las de iPhone de 6,9" (1320 × 2868 px). Hay dos juegos de
-ocho, a ese tamaño exacto y numerados en el orden en que se suben: en español en
+**Capturas** (desde la 2.0): Apple exige al menos las de iPhone de 6,9" (1320 × 2868 px). Hay dos juegos de
+nueve, a ese tamaño exacto y numerados en el orden en que se suben: en español en
 [`docs/capturas/`](capturas/) y en inglés en [`docs/capturas/en/`](capturas/en/). Plantilla editorial: doble
 filete de oro, el número en romanos como marca de agua, titular a la izquierda y el iPhone girado, asomando por
 abajo, con un detalle que sale del marco. Las tres primeras son las que salen en la búsqueda: lo que hace la app
-distinta y, desde la 1.9, lo nuevo (el ordenador y las cestas compartidas).
+distinta y lo nuevo (desde la 2.0, las notas; desde la 1.9, el ordenador).
 
 1. `01-escribir`: «Escríbelo como lo dices.» La frase con Carlota en la barra y la tarea que sale de
    ella, flotando, con su día y su aviso; y «o díctalo».
-2. `02-ordenador`: «También en tu ordenador.» (desde la 1.9) La app de escritorio en un portátil, con la
+2. `02-notas`: «Para todo lo demás.» (desde la 2.0) La nota «Viaje a Lisboa con Carlota» abierta y, flotando, la
+   barra de escribir con el botón que pasa la línea a las tareas marcado y la tarea que sale, con su día.
+3. `03-ordenador`: «También en tu ordenador.» (desde la 1.9) La app de escritorio en un portátil, con la
    dirección de la web, sus tres columnas (Bandeja, Agenda y la cesta del piso), el iPhone delante con el mismo
    día y «Vinculado con tu iPhone».
-3. `03-compartidas`: «La compra, a medias.» (desde la 1.9, en lugar de `04-cesta`) La cesta abierta en la
+4. `04-compartidas`: «La compra, a medias.» (desde la 1.9, en lugar de `04-cesta`) La cesta abierta en la
    pestaña Piso (Mía, Piso, Familia, + Compartida) y, flotando, la tarjeta de invitar: Tú, Ibán y Sarita, el QR y
    «Mandar el enlace».
-4. `04-horario`: «Cada cosa a su hora.» El horario con tareas, rutinas y eventos (el café con Aitana en
+5. `05-horario`: «Cada cosa a su hora.» El horario con tareas, rutinas y eventos (el café con Aitana en
    paralelo con la comida) y la tarjeta de soltar «Llamar a Ibán» con la cinta de horas.
-5. `05-lugares`: «Te avisa donde toca.» El mapa de Lugares y tres avisos apilados: al salir de casa, al llegar
+6. `06-lugares`: «Te avisa donde toca.» El mapa de Lugares y tres avisos apilados: al salir de casa, al llegar
    al súper (con la cesta) y al alejarse.
-6. `06-rutinas`: «Hábitos de un toque.» Las rutinas con su racha y la pantalla de bloqueo.
-7. `07-sin-abrir`: «A mano, siempre.» Widgets de Hoy, Dictar y Rutinas, Siri y el «¿Has acabado?».
-8. `08-tuyas`: «Tuyas. Solo tuyas.» La app en modo oscuro: sin cuentas, sin anuncios y lo que compartes, cifrado.
+7. `07-rutinas`: «Hábitos de un toque.» Las rutinas con su racha y la pantalla de bloqueo.
+8. `08-sin-abrir`: «A mano, siempre.» Widgets de Hoy, Dictar y Rutinas, Siri y el «¿Has acabado?».
+9. `09-tuyas`: «Tuyas. Solo tuyas.» La app en modo oscuro: sin cuentas, sin anuncios y lo que compartes, cifrado.
 
 (Hasta la 1.7 eran diez: los plazos, la ficha del compositor y la importancia siguen en la descripción.)
 
@@ -479,6 +488,9 @@ marca **Otro contenido del usuario** (en *Contenido del usuario*) → **Configur
 `PrivacyInfo.xcprivacy`, el mismo tipo (`NSPrivacyCollectedDataTypeOtherUserContent`, funcionalidad, sin vínculo
 ni rastreo). La política (`public/privacidad.html#vincular`) tiene que estar publicada en `main` antes.
 
+Las **notas** (desde la 2.0) no cambian nada aquí: se quedan en el iPhone y, vinculado, viajan cifradas dentro del
+mismo tipo, *Otro contenido del usuario*.
+
 **Cifrado**: `ITSAppUsesNonExemptEncryption = false` en `Info.plist` (solo HTTPS y cifrado estándar del
 sistema), así que TestFlight no pregunta por la exportación. El cifrado de la sincronización es AES-GCM y ECDH
 estándar a través de WebCrypto del propio iOS (WebKit), sin algoritmos propios: sigue siendo exento.
@@ -486,38 +498,39 @@ estándar a través de WebCrypto del propio iOS (WebKit), sin algoritmos propios
 ## 5. Notas para la revisión de Apple
 
 En inglés: quien revisa no tiene por qué saber español. Van en **Información para la revisión →
-Notas** (máximo 4000 caracteres; estas son 3977 desde la 1.9, que añadió vincular y las cestas compartidas; desde la 1.8, que añadió la cesta, "al moverme", el widget
+Notas** (máximo 4000 caracteres; estas son 3996 desde la 2.0, que añadió las notas; desde la 1.9, vincular y las cestas compartidas; desde la 1.8, que añadió la cesta, "al moverme", el widget
 Dictar y las estadísticas con permiso, y quitó detalles que la app ya enseña; van justas: para añadir algo hay que quitar
 otra cosa). Son lo mismo que pidió Apple en el rechazo del
 22/09/2026 (§7), sin el vídeo, con el aviso del dictado como quedó tras el rechazo del 23/09/2026 (§8).
 
 ```
-No account or login. Tasks and places stay on the device. Interface in the device language, Spanish or English (also Ajustes → Idioma). "Bandeja" = Inbox, "Lugares" = Places, "Ajustes" = Settings.
+No account or login. Tasks, notes and places stay on the device. Interface in the device language, Spanish or English (also Ajustes → Idioma). "Bandeja" = Inbox, "Notas" = Notes, "Lugares" = Places, "Ajustes" = Settings.
 
 PURPOSE AND AUDIENCE
-A daily to-do list with no sign-up: write or say a task as you would say it and the app sets the day, time and reminder (by time or place).
+A daily to-do list with notes and no sign-up: write or say a task as you would say it and the app sets the day, time and reminder (by time or place).
 
 HOW TO TEST
-- First launch shows a short welcome ("Empezar", "Continuar", "Saltar" = Skip); its last card asks about anonymous statistics (see below). The app starts empty.
+- First launch shows a short welcome ("Empezar", "Continuar", "Saltar" = Skip); its last card asks about anonymous statistics. The app starts empty.
 - Add: tap the bar at the bottom, type "llamar a Ana mañana a las 5" (call Ana tomorrow at 5) and press Return. A chip shows the detected day and time and a reminder is scheduled (notification permission is asked the first time).
-- Swipe a task right to complete it, left to delete it (Undo appears). Touch and hold a task to drag it: to reorder, onto a day of the week strip, or onto the schedule to give it a time.
-- Routines: "tomar creatina todos los días a las 10" (take creatine every day at 10) appears in Bandeja → Rutinas; tick it today and it resets tomorrow, also from the Lock Screen widget.
+- Notas → pencil button: a new note, with titles, lists and checkboxes; the button after the indent ones adds the current line to the tasks. Deleted notes stay 30 days in "Eliminadas".
+- Swipe a task right to complete it, left to delete it (Undo appears). Touch and hold it to move it, also onto a day or the schedule.
+- Routines: "tomar creatina todos los días a las 10" (take creatine every day at 10) appears in Bandeja → Rutinas; tick it today and it resets tomorrow.
 - "gimnasio hoy a las 18:00 durante una hora" (gym today at 6 pm for one hour): when it ends, a notification asks "¿Has acabado?" (Are you done?) with "Sí, hecha" / "Todavía no".
 - Location: Lugares → search a place (Apple Maps), use the current location ("while using" only) or tap the map. Then a task → Avisos → Añadir → "Al llegar" or "Al salir" (arriving/leaving) → the place, or type "llamar a Ana al salir de casa" or "llamar a Ana al moverme" (100 m from the current spot). iOS delivers it on arrival or departure (UNLocationNotificationTrigger), even with the app closed. The basket icon (top right) is a shopping list that can alert at a place.
 - Dictation: with the bar empty, tap the microphone. The first time, a notice explains that the audio goes to our server and Cloudflare Workers AI; its only button, "Continuar", leads to the iOS microphone permission.
 - Siri (Spanish): "Apunta en Tasks", then the task: added without opening the app. Also in Shortcuts.
 - Calendar: Ajustes → Calendario → "Ver mi calendario en la Agenda" (full Calendar access); events show in the Agenda. All on device.
-- Linked devices (optional): open https://diegomolinacatala.github.io/tasks/ on a computer → "Vincular con el iPhone" shows a QR code; scan it with the iPhone Camera → "Abrir en Tasks" → "Vincular"; both show the same digits. Changes sync instantly. Shared baskets: basket icon → "+ Compartida" → name → QR or link to invite.
+- Linked devices (optional): open https://diegomolinacatala.github.io/tasks/ on a computer → "Vincular con el iPhone" shows a QR code; scan it with the iPhone Camera → "Abrir en Tasks" → "Vincular"; both show the same digits. Shared baskets: basket icon → "+ Compartida" → name → QR or link to invite.
 
 EXTERNAL SERVICES
 - Sync (only if the user links a device or shares a basket): our backend relays end-to-end encrypted records (AES-GCM, key only on the user's devices, passed in the QR code or link); it cannot read them. Deleted after a year unused.
 - Our own backend on Cloudflare Workers, for dictation: it receives the audio (from Siri, only the text) and the local date and time; Whisper transcribes it and NVIDIA Nemotron interprets it, both on Cloudflare Workers AI. Nothing is stored or used for training. Sent only after that notice and microphone access (off in Ajustes → Dictado); otherwise Siri input is parsed on the device. The backend keeps only a random device ID and a token hash, for rate limiting.
-- Suggestions (Ajustes → Sugerir una mejora): sent only when the user taps Send; only the developer reads them.
-- Anonymous statistics, opt-in: nothing is counted or sent until the user chooses at the end of the welcome or in a one-time sheet (three equal options), changeable in Ajustes → Estadísticas. Only counters (screens, features, a coarse tap grid), no identifiers or content; the server keeps totals.
+- Suggestions (Ajustes → Sugerir una mejora): sent only when the user taps Send.
+- Anonymous statistics, opt-in: nothing is counted or sent until the user chooses at the end of the welcome or in a one-time sheet (three equal options), changeable in Ajustes → Estadísticas. Only counters (screens, features, a coarse tap grid), no identifiers or content.
 - Apple Maps, EventKit, local notifications, region monitoring; iTunes Search API, to offer updates.
 - No ads, tracking, third-party SDKs, payments or authentication.
 
-REGIONAL DIFFERENCES: none. Spanish and English.
+REGIONAL DIFFERENCES: none.
 
 REGULATED INDUSTRY OR THIRD-PARTY MATERIAL: not applicable.
 ```
@@ -1350,4 +1363,45 @@ y una cesta compartida (el QR con la Cámara, *Abrir en Tasks*, las cifras, *Man
 • Tasks on your computer: open diegomolinacatala.github.io/tasks, scan the code with your iPhone camera and see the same on both, instantly.
 • Shared baskets: create one for your flat or your family and invite with a code or a link. Whatever someone adds or checks off reaches everyone.
 • Everything travels end-to-end encrypted: not even we can read it. And only if you link it.
+```
+
+### 9.14 La 2.0: las notas (24/12/2026)
+
+La pestaña **Notas** (y sus widgets), la nota de cada tarea y un repaso a fondo de los fallos de lógica. Cambian la
+descripción, el texto promocional y las palabras clave (§3 y §3.1), las notas para la revisión (§5) y **las capturas**:
+nueve (§3), con `02-notas` en segundo lugar y las cinco pestañas en todas. Quien actualiza ve *Hay novedades* con la
+lámina *Notas* (versión 9 de `PLATE_SINCE`). Privacidad (§4): sin cambios.
+
+**En App Store Connect**
+
+1. Columna izquierda, junto a **App para iOS**, el **+** azul → `2.0` → **Crear**.
+2. **Capturas** (iPhone de 6,9"): borrar las ocho que copia de la 1.9 y subir las nueve de `docs/capturas/`, en orden.
+3. **Novedades de esta versión**, **Texto promocional**, **Descripción** y **Palabras clave** (§3).
+4. **Compilación** → **Añadir compilación** → la **2.0** más alta. Cifrado: *Ninguno de los algoritmos mencionados*.
+5. **Información para la revisión** → **Notas**: las de §5, enteras.
+6. **Guardar**. Arriba a la derecha, el idioma → **English (U.S.)**: lo mismo con `docs/capturas/en/` y §3.1 → **Guardar**.
+7. **Añadir para revisión** → **Enviar a App Review**. Aprobada: subir `MARKETING_VERSION` a 2.1.
+
+**Novedades de esta versión**
+
+```
+• Notas: una pestaña para todo lo demás. Títulos, listas con viñetas o numeradas y casillas que se marcan con el dedo; negrita, resaltado y enlaces.
+• Ordénalas en carpetas, fija arriba las que más usas y busca dentro de todas. Lo que eliminas se queda 30 días en Eliminadas, por si acaso.
+• De nota a tarea: con un toque, la línea «llamar a Sarita mañana a las 6» pasa a tus tareas con su día y su hora. Y cualquier tarea puede llevar su nota.
+• Widgets de Notas para la pantalla de inicio y la de bloqueo, y «Nueva nota» al mantener pulsado el icono, en Siri y en Atajos.
+• Si has vinculado tu ordenador, tus notas también están allí, cifradas de punta a punta.
+• Entiende más frases: «de 9:00 a 10:30», «el viernes por la noche a las 12», «a las ocho y veinte», «en 2 horas y 30 minutos», «de lunes a jueves».
+• Y muchos arreglos: avisos de lo que vale para varios días, un Deshacer que devuelve cada tarea a su sitio, lugares y cestas compartidas, widgets y una sincronización más segura entre dispositivos.
+```
+
+**What’s New in This Version**
+
+```
+• Notes: a tab for everything else. Titles, bulleted or numbered lists and checkboxes you tick with your finger; bold, highlights and links.
+• Keep them in folders, pin the ones you use most and search inside all of them. What you delete stays 30 days in Recently Deleted, just in case.
+• From note to task: one tap turns the line “call Sarita tomorrow at 6pm” into a task with its day and time. And any task can have its own note.
+• Notes widgets for the Home and Lock Screens, and “New note” when you hold the icon, with Siri and in Shortcuts.
+• If you’ve linked your computer, your notes are there too, end-to-end encrypted.
+• Understands more: “9:00-10:30”, “Friday at midnight”, “in 2 hours and 30 minutes”, “Monday through Thursday”.
+• Plus many fixes: reminders for things that last several days, an Undo that puts every task back in its place, places and shared baskets, widgets and safer sync between devices.
 ```

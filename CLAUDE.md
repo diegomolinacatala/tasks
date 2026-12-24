@@ -1,6 +1,6 @@
 # Tasks
 
-To-do diaria para móvil y sin cuentas: las tareas viven en el propio dispositivo. Un mismo
+To-do diaria y notas para móvil, sin cuentas: todo vive en el propio dispositivo. Un mismo
 código se publica de dos formas: PWA en GitHub Pages desde este repo público y app de iPhone
 con Capacitor (TestFlight / App Store). Un Worker mínimo de Cloudflare envía los avisos push de
 la PWA (solo ve horas y contenido cifrado), transcribe el dictado y, si se vincula, reparte cifrado de
@@ -13,7 +13,7 @@ extremo a extremo lo que se sincroniza entre tus dispositivos y las cestas compa
 - Idioma de la interfaz: **español**. Sin textos explicativos ni microcopy de relleno.
 - Formato objetivo: **móvil en vertical**. El escritorio no es un caso a optimizar.
 
-## Estado actual (14/11/2026)
+## Estado actual (24/12/2026)
 
 **Hecho**
 
@@ -529,17 +529,43 @@ extremo a extremo lo que se sincroniza entre tus dispositivos y las cestas compa
     dirección de la web, y el iPhone delante) y `03-compartidas` (la cesta en la pestaña Piso y la tarjeta de
     invitar) en lugar de `04-cesta`. El estado de ejemplo lleva dos cestas compartidas con credenciales de mentira.
 
+- **La 1.9 está publicada** (compilación 63). Las ejecuciones de iOS #64 y #65 (27/11/2026) fallaron solo por eso
+  (*train version '1.9' is closed*): `MARKETING_VERSION` subido a **2.0**.
+- **Notas y repaso a fondo de la lógica** (24/12/2026, la **2.0**). Lo pidió el usuario en una sola petición («un
+  apartado de Notas muy parecido al del iPhone», «arregla todos los bugs lógicos», y sacar la versión entera sin él):
+  - **Notas**: quinta pestaña, con carpetas, buscador, formato, casillas, enlaces, la nota de una tarea y una línea de
+    una nota a las tareas; en el ordenador, la lista a un lado y la nota al otro; en tu grupo de dispositivos, línea a
+    línea; widget **Notas**, *Nueva nota* en el acceso rápido y en Siri. Ver "Notas". `SCHEMA_VERSION` 20.
+  - **Setenta y seis fallos** corregidos, casi todos con su test: 62 de una auditoría de la lógica y 14 de la revisión final
+    de todo lo nuevo. Los que más
+    se notaban: en **sincronización**, cerrar la app en mal momento podía borrar en los demás lo último escrito (la copia
+    de la sala se guarda ahora en la misma transacción que el estado), una cesta de más de 200 cosas perdía lo nuevo al
+    reiniciar, y «gana la edición» fallaba si quien borraba había tocado antes otro campo; en **tareas y avisos**, una
+    tarea de una sección borrada desaparecía de la Agenda, un plazo con hora se daba por pasado aunque quedaran días,
+    deshacer un cambio de día perdía el puesto, y un panel abierto pisaba lo renombrado en otro dispositivo; en el
+    **analizador**, ver "Alta de tareas"; en **iOS**, el widget podía perder una marca, el control Dictar y los eventos del
+    calendario duplicados; en el **Worker**, un solo aviso a más de 400 días tiraba la agenda entera; y al **importar** una
+    copia de antes de las notas, se borraban (`state/replace.ts`: lo que la copia no trae no se toca).
+  - **Bienvenida** (versión 9): lámina *Notas* (`NotesScene`). **Capturas**: nueve, con `02-notas` la segunda.
+  - Probado con Edge sin ventana y dedo simulado (móvil y ordenador, claro y oscuro, español e inglés) y, por primera
+    vez, en el **simulador del iPhone** en GitHub Actions (teclado, barra de formato, widgets; ver "Simulador").
+    Lo que solo se puede ver en el iPhone de verdad, en "Pendiente".
+
 **Pendiente, en este orden**
 
-0. **Enviar la 1.9 (63)**: el 15/11/2026 quedó creada y rellena en App Store Connect (novedades, texto promocional,
-   descripción y notas en los dos idiomas, las ocho capturas nuevas en español e inglés, compilación 63, privacidad
-   con *Otro contenido del usuario* publicada);
-   falta que el usuario pulse **Añadir a revisión → Enviar a App Review** (`docs/app-store.md` §9.13).
-   **Vincular y cestas compartidas** (ya en la web y en el Worker): probar en el iPhone con la TestFlight 63 (la 1.9; también la bienvenida tras actualizar) (Ajustes → Dispositivos → los pasos para un ordenador; escanear el QR de la web con
-   la Cámara; crear una cesta, mandar el enlace por WhatsApp, que un amigo con la app se una) y, antes de enviar
-   esa versión, la privacidad de App Store Connect (`docs/app-store.md` §4, *Otro contenido del usuario*) y la
-   política publicada (`public/privacidad.html#vincular`). Ojo: una tarea con aviso añadida desde el ordenador
-   no suena en el iPhone hasta que se abre la app (ver "Vincular dispositivos y cestas compartidas").
+0. **Probar la 2.0 en el iPhone** (TestFlight): escribir una nota (que el teclado salga en el mismo toque, que la barra
+   de formato vaya pegada a él y que no salga la de iOS con las flechas), dictar dentro de una nota, pegar algo de Safari
+   y de Notas, tirar desde el borde izquierdo para volver; el widget **Notas** (pequeño, grande y bloqueo), el acceso
+   rápido *Nueva nota* y «Nueva nota en Tasks» con Siri; escribir la misma nota en el iPhone y en el ordenador a la vez. Y
+   del repaso: el control **Dictar** (iOS 18), marcar y desmarcar deprisa en el widget, y *Añadir mis tareas* al calendario
+   sin eventos dobles.
+0. **App Store Connect**: antes del **15/01/2027**, las preguntas nuevas de clasificación por edad (compartir ubicación y
+   citas); antes del **31/01/2027**, si se quiere seguir en China continental, la evaluación de seguridad y la declaración
+   de contenido generado por IA.
+0. **Vincular y cestas compartidas**, si no se probó con la 1.9: Ajustes → Dispositivos → los pasos para un ordenador;
+   escanear el QR de la web con la Cámara; crear una cesta, mandar el enlace por WhatsApp, que un amigo con la app se una.
+   Ojo: una tarea con aviso añadida desde el ordenador no suena en el iPhone hasta que se abre la app (ver "Vincular
+   dispositivos y cestas compartidas").
 
 0. (Hecho: la 1.8 está aprobada.) **Enviar la 1.8 con la compilación 57** (`docs/app-store.md` §9.12; al usuario, los pasos en el chat). La
    política ya está publicada y el Worker desplegado (el panel, en https://tasks-push.diegomolina.workers.dev/uso/
@@ -731,11 +757,13 @@ Para probar avisos en local: `worker/.dev.vars` con la salida de `vapid-keys.mjs
 | Avisos | Cloudflare Worker + D1 + alarma de Durable Object, `@block65/webcrypto-web-push` | iOS solo despierta una PWA cerrada con Web Push desde un servidor |
 | App de iPhone | Capacitor 8 con Swift Package Manager + plugin propio `TasksNative` | mismo código que la PWA; lo que la web no puede (avisos por lugar, notificaciones locales, Siri) |
 | Siri sin abrir la app | JavaScriptCore con `headless.js` | la misma lógica TypeScript fuera del WebView, sin reescribirla en Swift |
+| Editor de notas | ProseMirror (ocho paquetes) | selección, teclado de iOS, deshacer y pegar resueltos; el esquema es nuestro: líneas sueltas |
 | Tests | Vitest en entorno node | la lógica pura es lo que se testea |
 
-Sin router (cuatro pestañas en una sola pantalla), sin librería de estado, sin framework CSS,
+Sin router (cinco pestañas en una sola pantalla), sin librería de estado, sin framework CSS,
 sin fuentes externas (la serif es la del sistema). El JS principal de la PWA debe seguir en ~130 kB
-gzip (164,7 el 05/11/2026, con la cola de las estadísticas: el recolector y la ficha van en su trozo; 163,9 el 27/10/2026, con la barra que analiza en diferido y la tarjeta del horario en su trozo; 165,4 el 20/10/2026, con la cinta de horas, el borde que corre y el aviso al alejarme: la cesta va en su trozo, 2,9 kB, y su parseo solo lo carga ella; 160,3 el 19/10/2026, con lo del buzón, soltar a la altura del dedo y lo que coincide en paralelo; 157,1 antes, con soltar en el horario y mover eventos; 154,4 el 14/10/2026, con la auditoría y los avisos al salir; 147,9 el 08/10/2026, con el calendario: lo del iPhone va aparte en `calendarNative.ts`; 144,7 antes;
+gzip (183 el 24/12/2026, con los datos y la sincronización de las notas y el analizador más listo: la lista y el editor de
+Notas, ProseMirror incluido, van en su trozo, 88 kB; 171 el 15/11/2026, con la sincronización; 164,7 el 05/11/2026, con la cola de las estadísticas: el recolector y la ficha van en su trozo; 163,9 el 27/10/2026, con la barra que analiza en diferido y la tarjeta del horario en su trozo; 165,4 el 20/10/2026, con la cinta de horas, el borde que corre y el aviso al alejarme: la cesta va en su trozo, 2,9 kB, y su parseo solo lo carga ella; 160,3 el 19/10/2026, con lo del buzón, soltar a la altura del dedo y lo que coincide en paralelo; 157,1 antes, con soltar en el horario y mover eventos; 154,4 el 14/10/2026, con la auditoría y los avisos al salir; 147,9 el 08/10/2026, con el calendario: lo del iPhone va aparte en `calendarNative.ts`; 144,7 antes;
 143,9 el 05/10/2026, con los plazos; 141,8 el 03/10/2026, con los textos en inglés; el analizador en inglés y las sugerencias van aparte. 134,2 el
 01/10/2026 con `npm run build`, con la barra que se despliega en la ficha; 132,6 el
 30/09/2026, con el mes desplegable, los destinos de la barra y el emoji): lo que solo existe en el
@@ -750,7 +778,7 @@ La Bandeja y los paneles de tarea y sección van en su propio trozo, pedido nada
 
 ```
 src/
-├── types.ts              # Task, Reminder, Section, Place, Routine, Theme, LanguageSetting, TabId, AppState
+├── types.ts              # Task, Reminder, Section, Place, Routine, Note, NoteBlock, Theme, LanguageSetting, TabId, AppState
 ├── sw.ts                 # precache + push + notificationclick
 ├── headless.ts           # entrada de headless.js (JavaScriptCore): Siri sin abrir la app
 ├── lib/                  # lógica pura + adaptadores de navegador
@@ -811,10 +839,13 @@ src/
 │   ├── basketTab.ts      # qué cesta se ve (la propia o una compartida) y abrirla desde fuera
 │   ├── desktop.ts        # `useDesktop`: ventana ancha con ratón → tres columnas
 │   ├── flip.ts           # filas que se deslizan a su sitio al completar, añadir, borrar o pasar a hoy
+│   ├── landing.ts        # adónde ha ido lo que se añade y si ya está a la vista (el aviso con "Ver")
+│   ├── notes/            # notas: líneas y sitios, lista y búsqueda, mezcla con otro dispositivo; `editor/`, sus órdenes
 │   └── push/             # cifrado, cliente HTTP, suscripción, claves, sincronización
 ├── state/                # reducer, acciones, selectores, provider; LanguageProvider (idioma y `useCopy`)
 └── components/           # por dominio:
-    ├── shell/            # TabBar (pestañas), teclado, acciones nativas, bandeja de Siri
+    ├── shell/            # TabBar (pestañas), HeaderButtons, screens (los trozos), teclado, acciones nativas, bandeja de Siri
+    ├── notes/            # NotesView (la lista) y NoteStage + NotePage (la nota abierta), NoteTools, el editor
     ├── views/            # AgendaView (+ WeekStrip y StripDay, Timeline, SlotCard y HourTape, AllDayEvents, useDayBoard), InboxView (+ DayDock)
     ├── shopping/         # BasketPopover (el popover del móvil) y BasketPanel (su contenido, también la columna del
     │                     # escritorio), BasketTabs (pestañas y cesta nueva), BasketShareSheet (miembros e invitar)
@@ -839,7 +870,7 @@ src/
 ios/App/App/              # proyecto de Xcode: TasksNativePlugin.swift, AppIntents.swift, MapPicker.swift, CalendarBridge.swift,
                           # CalendarExport.swift, AppStoreVersion.swift, Info.plist…
                           # QuickAdd, HeadlessCore, InboxStore, DictationServer, NotificationPlan: Siri sin abrir la app
-ios/App/TasksWidget/      # widgets Hoy, Bandeja (InboxWidget), Rutinas y Dictar (DictateWidget, con el control de iOS 18); WidgetStore, WidgetText, CalendarReader y
+ios/App/TasksWidget/      # widgets Hoy, Bandeja (InboxWidget), Notas (NotesWidget), Rutinas y Dictar (DictateWidget, con el control de iOS 18); WidgetStore, WidgetText, CalendarReader y
                           # MoveOverdueWidgetIntent se compilan también en la app
 ios/App/*/en.lproj/       # inglés de lo que enseña iOS por su cuenta: Siri, Atajos, permisos, accesos rápidos
 docs/app-store.md         # TestFlight, secretos, ficha, privacidad y pasos para publicar
@@ -877,6 +908,9 @@ Un único `useReducer` con `AppState` inmutable en `src/state/reducer.ts`, expue
 Las acciones que dependen de la hora (`task/snooze`) llevan `now` dentro para que el
 reducer siga siendo puro.
 
+Todo texto que se recorta pasa por `lib/clip.ts` (`clip`, `oneLine`): cortar un emoji por la mitad deja un
+JSON que Swift no sabe leer, y los widgets se quedarían parados.
+
 Cambiar el esquema = subir `SCHEMA_VERSION` y rellenar los campos nuevos en
 `normalizeState` (`src/lib/backup.ts`), que se aplica tanto al cargar como al importar.
 
@@ -892,7 +926,7 @@ entre secciones distintas no es comparable. Cada vista ordena lo que muestra.
 
 ### Pantallas
 
-Cuatro pestañas (`TabId`) en la barra inferior, con un filete de oro que se desliza bajo la elegida
+Cinco pestañas (`TabId`) en la barra inferior, con un filete de oro que se desliza bajo la elegida
 (`TabBar`). Cada una se monta la primera vez que se abre y después se conserva con `<Activity>` de
 React (su estado y su scroll, que `App` guarda al salir). Tocar la pestaña en la que ya estás vuelve
 arriba y, en la Agenda, a hoy. Se abre en la **Agenda**.
@@ -921,6 +955,7 @@ arriba y, en la Agenda, a hoy. Se abre en la **Agenda**.
      pendientes lleva **Pasar a hoy**. Un día sin tareas ni eventos con hora dice "Día libre." (las rutinas
      y lo de todo el día no cuentan).
   El compositor añade al día elegido ("Añadir al jueves 2"); sus destinos llevan a otro sitio.
+- **Notas** (`NotesView`, ver "Notas").
 - **Lugares** (`PlacesView`, ver "Lugares").
 - **Ajustes** (`SettingsView`): una sola pantalla de filas a lo iOS (`SettingsRow`: sello con su icono,
   nombre, valor de ahora y › o ↗), en cuatro grupos: **General** (Apariencia, Idioma), **Avisos y
@@ -1032,6 +1067,51 @@ toast sigue abajo y no tapa el cierre).
 - Lo comprado **mientras la cesta está abierta** se queda a la vista, tachado, al final de lo pendiente
   (`openedAt`: se ve el círculo llenarse y un toque de más se arregla con otro); lo de antes se pliega.
 
+### Notas
+
+La quinta pestaña (la 2.0, 24/12/2026): notas como las de la app Notas del iPhone, que es lo que pidió el usuario. Texto
+con formato en líneas, carpetas y buscador; sin imágenes, tablas ni dibujos. Todo su código va en un solo trozo
+(`components/notes/index.ts`, con el editor), pedido al poco de abrir la app: el JS principal solo lleva los datos.
+
+- **Datos** (`AppState.notes` y `noteFolders`, `lib/notes/model.ts`, `state/notesReducer.ts`, `SCHEMA_VERSION` 20): una
+  `Note` es una lista plana de **líneas** (`NoteBlock`: `title`, `heading`, `subheading`, `body`, `mono`, `quote`,
+  `bullet`, `dash`, `number`, `check`), cada una con su id, su sitio (`pos`, un índice fraccionario por tandas:
+  `position.ts` y `docs/sincronizacion.md`), su
+  sangría y sus trozos de texto con marcas (`['hola', 'bi']`). **Nunca hay HTML** guardado ni leído. Una línea que no se
+  conoce (`opaque`, de una versión más nueva) se conserva tal cual. Topes: 5.000 notas, 50 carpetas, 100.000 letras y
+  4.000 líneas por nota; se comprueban al escribir, nunca al cargar (recortar al cargar se sincronizaría como un borrado).
+- **La lista** (`NotesView`, `NoteRow`, `lib/notes/list.ts`): el buscador (sin tildes, todas las palabras, primero las que
+  las llevan en el título, con lo encontrado marcado), la tira de carpetas (tocar la elegida le cambia el nombre o la
+  borra; sus notas no se borran) y las notas por fechas como en el iPhone (Fijadas, Hoy, Ayer, 7 y 30 días anteriores,
+  meses, años). La primera línea con texto es el título; la siguiente, el resumen. Deslizar a la derecha fija; a la
+  izquierda, a **Eliminadas**, que se vacía sola a los 30 días (`useTrashCleanup`). Todo se deshace desde el aviso. El
+  botón redondo (`NotesDock`) ocupa el sitio de la barra de escribir y crea en la carpeta que se mira
+  (`lib/notes/folder.ts`).
+- **La nota abierta** (`NoteStage`, `NotePage`): una capa por encima de lo que hubiera (`openNote` desde cualquier sitio;
+  `useOpenNote` en `App`), que entra por la derecha y vuelve tirando del borde izquierdo. Mide `visualViewport`: ocupa lo
+  que deja libre el teclado, y la barra de formato queda pegada a él. Una nueva se pinta **en el mismo toque** (`flushSync`)
+  y sube en su sitio, porque Safari solo saca el teclado si lo que se enfoca ya está en la pantalla. En el iPhone,
+  `TasksNative.setKeyboardBar` quita la barra de los formularios de iOS (las flechas y «OK») mientras se está en Notas.
+- **El editor** (ProseMirror; la lógica en `lib/notes/editor/`, con tests sin navegador; `editorView.ts` es el pegamento):
+  el esquema es una lista de líneas, no cajas anidadas, así que sangrar, cambiar de tipo o mezclar lo que llega de fuera
+  toca solo esas líneas. `commands.ts` (Intro sale de la lista en una línea vacía, retroceso quita primero la viñeta…),
+  `plugins.ts` («- », «* », «1. » y «[] » hacen lista; números y direcciones se pintan y no se guardan; atajos de teclado),
+  `paste.ts` (de una web, de Notas, de Google Docs o texto con guiones), `copy.ts` (HTML de verdad al copiar).
+- **Guardar** (`useNoteEditor`): mientras se escribe manda el editor; se guarda al parar 0,7 s, cada 4 s sin parar, al
+  soltar el teclado y al pasar a segundo plano (`flushSync` y `persister.flush`). `note/edit` lleva `base` (lo último que
+  vieron el editor y el estado): si mientras tanto ha llegado algo que el editor aún no enseña (espera a que el teclado
+  acabe una palabra), el reducer lo mezcla en lugar de pisarlo. Una nota que se deja vacía se elimina
+  (con lo que tenía, en Eliminadas; si era nueva, no llega a existir).
+- **Con otro dispositivo** (`lib/sync/noteRecords.ts`, `merge.ts`, `editor/remote.ts`): cada línea es un campo del registro,
+  así que escribir en líneas distintas de la misma nota conserva los dos cambios, y lo que llega entra sin mover el cursor
+  ni ensuciar el deshacer. Para la 1.9 son ilegibles a propósito (ver `docs/sincronizacion.md`).
+- **Con las tareas**: la nota de una tarea se abre desde su panel (fila **Nota**; la tarea lleva un icono en su fila,
+  `notedTasks.tsx`) y la enseña arriba, con su círculo (`LinkedTask`). El enlace lo guarda la nota (`Note.taskId`). Una línea
+  de una nota se manda a las tareas con un botón de la barra, y la nota entera con *Añadir a mis tareas*: pasan por el
+  analizador («Llamar a Carlota mañana a las 5»).
+- **En un ordenador**, la lista a la izquierda y la nota a la derecha, con el formato siempre a la vista; **N** escribe una.
+- **Fuera de la app**: widget **Notas** (ver "App de iPhone"), acceso rápido *Nueva nota* y «Nueva nota en Tasks» (Siri).
+
 ### Vincular dispositivos y cestas compartidas
 
 El contrato entero (cifrado, registros, rutas, socket) está en `docs/sincronizacion.md`; aquí, lo que importa al
@@ -1042,7 +1122,7 @@ tocar código.
   invitaciones). Una clave de 32 bytes por sala, solo en los dispositivos: el servidor guarda registros cifrados
   bajo un id HMAC que no dice qué son.
 - **El reducer no sabe de red.** `lib/sync/records.ts` reparte el estado en registros (`t:<id>`, `s:`, `p:`, `r:`,
-  `i:`, `h:`, `g:settings`, `g:collapsed`, `g:shop`, `b:<sala>`; en una cesta, `i:`, `h:` y `g:meta`) y aplica lo
+  `n:` (nota), `f:` (carpeta), `i:`, `h:`, `g:settings`, `g:collapsed`, `g:shop`, `b:<sala>`; en una cesta, `i:`, `h:` y `g:meta`) y aplica lo
   que llega (`sync/apply`, pura). `replica.ts` compara registros antes y después de cada cambio, sella campo a
   campo (`stamp.ts`, reloj híbrido) y mezcla: gana el campo más reciente y la edición gana al borrado. Lo
   aplicado desde fuera no se reenvía (`expected`). **Un campo nuevo en un tipo que se sincroniza viaja solo**
@@ -1074,8 +1154,9 @@ tocar código.
 
 En un ordenador (`useDesktop`: 1080 px o más, ratón, nunca en el iPhone) la app se abre en **tres columnas**:
 Bandeja, Agenda (con la barra de escribir debajo) y la cesta siempre abierta (`BasketPanel inline`). Arriba,
-`DesktopNav`: *Tu día*, Lugares y Ajustes (estos dos a todo lo ancho, en una columna de lectura) y cómo va el
-vínculo (lleva a Ajustes → Dispositivos). **N** o **/** escriben una tarea. Los paneles salen centrados, no de
+`DesktopNav`: *Tu día*, **Notas** (la lista y la nota abierta, a la vez), Lugares y Ajustes (estos dos a todo lo ancho, en
+una columna de lectura) y cómo va el vínculo (lleva a Ajustes → Dispositivos). **N** o **/** escriben una tarea (en Notas,
+**N** escribe una nota). Los paneles salen centrados, no de
 lado a lado. Es la misma app: ni pantallas ni funciones propias. Arrastrar entre columnas no existe (cada vista
 tiene su `DndContext`). CSS en `components/shell/desktop.css`.
 
@@ -1167,7 +1248,9 @@ bienvenida*. Va en su propio trozo (`lazy`); si no cargara, la app se abre igual
 - **Las láminas de la 1.9** (versión 8, solo con servidor): *En tu ordenador* (`LinkScene`) y *Cestas compartidas*
   (`SharedScene`), con una lista de juguete (`MiniList`, `useFlash`: lo que llega del otro dispositivo se ilumina) y
   sus estilos en `sync-plates.css`. Van tras *La cesta*.
-- **Once láminas** que no explican: dejan hacerlo. *Escribir* (la barra se teclea sola y la píldora
+- **La lámina de la 2.0** (versión 9): *Notas* (`NotesScene`, `notes-plate.css`), tras *La cesta*: una nota que se escribe
+  sola («Fin de semana en Lisboa», con Carlota) y sus casillas, que se tocan.
+- **Las demás** no explican: dejan hacerlo. *Escribir* (la barra se teclea sola y la píldora
   sale cuando el analizador de verdad entiende la frase), *Detalles* (versión 2, la 1.3: tocar
   Detalles o tirar del asa sube una ficha pequeña con los campos y la lógica de verdad,
   `lib/details.ts`; al plegarla queda el resumen), *Dictar* (versión 7, la 1.8, solo iPhone: la pantalla de
@@ -1492,7 +1575,7 @@ terceros ni de grabar sesiones (Clarity, Hotjar…): ven a cada persona y los t�
   nadie. Un 4xx (salvo 429) lo descarta. Cabe siempre en lo que admite el servidor (`MAX_BATCH_ROWS`: los días y
   los toques más repetidos). Lo de antes de actualizar va con su versión (`leftover`).
 - **Worker** (`worker/src/stats.ts`, `store.ts`): `POST /v1/stats` sin cuenta, valida (familias de eventos
-  cerradas: tipos de acción, `view/`, `sheet/`, `ui/`, `add/`, `inbox/`, `widget/`) y **suma al llegar** en tres
+  cerradas: tipos de acción (también `note/`, `folder/` y `basket/`), `view/`, `sheet/`, `ui/`, `add/`, `inbox/`, `widget/`) y **suma al llegar** en tres
   tablas de contadores (`stats_counts` por día, plataforma, versión y nombre; `stats_cells` y `stats_targets` por
   semana, versión y pantalla), con un upsert por tabla vía `json_each`. Ni el lote ni la IP se guardan; lo que
   describe al dispositivo (idioma, tema, cohorte, nuevos…) va sin plataforma ni versión, para no cruzar
@@ -1559,10 +1642,12 @@ rutina.
 - **Escribiendo o dictando**: "esta semana", "durante la semana", "la semana que viene" (sin un día
   detrás: "la semana que viene, el martes" es ese día), "este fin de semana", "este mes", "hasta el
   viernes", "hasta el 15 de octubre", "hasta mañana", "del lunes al viernes", "entre el lunes y el
-  jueves", "del 5 al 9", "del 28 de septiembre al 3 de octubre". **"De lunes a viernes" (sin
+  jueves", "del 5 al 9", "del 28 de septiembre al 3 de octubre", "del lunes 28 al jueves 31", "del 28/12 al 3/1" (uno
+  ya empezado vale desde hoy, no el año que viene: `daysRange`). **"De lunes a viernes" (sin
   artículos) sigue siendo una rutina**: el lenguaje ya distingue los días concretos de los de cada
-  semana. En inglés: "this week", "next week", "this weekend", "this month", "until/by friday", "until
-  Oct 15", "between monday and thursday". Se leen antes que los días sueltos (`readPeriodEs`,
+  semana. A secas, "viaje viernes a domingo" es un plazo y "gimnasio lunes a jueves" (la semana que
+  empieza en lunes), una rutina; "cambiar la cita lunes a martes" no es ninguna de las dos. En inglés: "this week", "next week", "this weekend", "this month", "until/by friday", "until
+  Oct 15", "between monday and thursday", "Dec 27 to Dec 30", "March 3-5". Se leen antes que los días sueltos (`readPeriodEs`,
   `readPeriodEn`). La píldora, la ficha y el aviso de "adónde ha ido" dicen el plazo entero
   (`periodLabel`: "Esta semana", "La semana que viene", "Del 6 al 10 oct").
 - **Tres clases de plazo** (`DayRange.kind`): `until` ("hasta el viernes"), `range` ("del lunes al
@@ -1648,7 +1733,8 @@ que cada día amanece pendiente él solo (en la app, en los avisos y en el widge
   (`touch-action: pan-y`). Una nueva se crea al cerrar si tiene nombre ("Añadir rutina").
 - **Escribiendo**: `parseRoutine` (`lib/repeat.ts`) reconoce "todos los días", "cada día", "a
   diario", "entre semana", "de lunes a viernes", "los fines de semana", "los lunes y jueves", "cada
-  martes", "todas las mañanas" (09:00)… La hora sale del analizador de siempre ("a las 7" es 19:00,
+  martes", "todas las mañanas" (09:00), "cada día 10 minutos" ("cada día 5", en cambio, es una vez al
+  mes: no es ninguna)… La hora sale del analizador de siempre ("a las 7" es 19:00,
   como en las tareas). La píldora dice "Cada día · 10:00" con el icono de repetir; tocarla la deja
   como tarea. También al dictar (antes de la IA). "El lunes" es un día; "los lunes", todos.
 - **Desde una tarea**: panel → **Convertir en rutina** (cada día, con su hora; deshacer).
@@ -1778,7 +1864,13 @@ hora, plazos y duración en español ("mañana a las 5", "el lunes", "15/10", "e
 los destinos (lo entendido manda); tocarla deja el texto literal y vuelven los destinos. Con hora →
 aviso a la hora; con "en X min/horas" → aviso absoluto. Un número
 suelto nunca es una hora ("comprar 5 manzanas") ni una duración ("comprar de 5 a 7 manzanas": un
-tramo necesita "las" o minutos).
+tramo necesita "las" o minutos, también sin "de": "19:00-20:00").
+
+Del repaso de la 2.0 (24/12/2026; cada frase, con su test en `spans.test.ts`, `parseDays.test.ts` o `parse.test.ts`): el
+título no se queda con un "del" colgando ("preparar la reunión del viernes" → "Preparar la reunión"); "las 12 de la
+mañana" es mediodía y "mañana a las 12 de la noche", la medianoche con la que acaba ese día; un día dicho dentro del aviso
+mueve el aviso y no la tarea ("médico el lunes, avísame mañana a las 9"); "viernes noche", "a las ocho y veinte", "en 2
+horas y 30 minutos"; "1/2 kg" y "24/7" no son fechas, ni "llamar a Domingo" un domingo, ni "5th floor" un día 5.
 
 También entiende avisos dentro de la frase ("y recuérdamelo 10 minutos antes", "avísame a
 las 9", "el día antes") y números en palabras: `normalize.ts` los pasa a dígitos guardando de
@@ -2076,7 +2168,7 @@ la misma.
     web no corre ahí, así que al volver a primer plano `widgetChanges()` devuelve lo apuntado (y lo
     vacía), la web lo aplica con `task/toggle` y, si el widget quitó avisos, lanza
     `RESCHEDULE_EVENT` para reprogramar aunque la huella del plan no haya cambiado.
-  - Enlaces `io.github.diegomolinacatala.tasks://today|compose|routines|task/<id>` (`WidgetLink`,
+  - Enlaces `io.github.diegomolinacatala.tasks://today|compose|routines|notes|note|note/<id>|task/<id>` (`WidgetLink`,
     `CFBundleURLTypes`) llegan a la web como acciones `today`, `compose`, `routines` y `open`.
   - Sin App Group (compilación sin firmar) el widget dice "Abre Tasks" y la web ignora el error.
 - **Widget Bandeja** (`InboxWidget.swift`, pequeño, mediano, grande y rectangular de bloqueo): lo que
@@ -2087,6 +2179,12 @@ la misma.
   `inbox` (40 como mucho, `WIDGET_MAX_INBOX`); una foto anterior no la trae y el widget pide abrir la
   app. Una sola entrada (`policy: .never`): sin fecha no hay medianoche que cruzar, y la app recarga
   todos los widgets al escribir la foto.
+- **Widget Notas** (`NotesWidget.swift`, la 2.0; pequeño, mediano, grande y dos de bloqueo): las últimas notas, con las
+  fijadas arriba. Tocar una la abre (`://note/<id>`), el lápiz escribe una nueva (`://note`) y el resto lleva a la pestaña
+  (`://notes`); en la pantalla de bloqueo, el redondo es una nota nueva a un toque. La foto lleva `notes` (ocho como mucho,
+  `WIDGET_MAX_NOTES`: título, resumen y fecha, nunca la nota entera). Una entrada por medianoche: «19:40» pasa a «Ayer».
+- **Teclado** (`TasksViewController.swift`): el WebView es `TasksWebView`, que sin `inputAccessoryView` quita la barra de iOS
+  encima del teclado cuando la web lo pide (`setKeyboardBar`, solo en Notas).
 - **Widget Rutinas** (`RoutinesWidget` en `TasksWidget.swift`, vistas en `TasksWidgetViews.swift`):
   pantalla de bloqueo redonda (anillo con lo hecho hoy y el **emoji** de la rutina; sus iniciales si
   no tiene, o la marca si ya está hecha) y rectangular (el emoji en el sitio del círculo, la rutina,
@@ -2293,7 +2391,8 @@ apariencia es del dispositivo: importar una copia o borrarlo todo no la cambia.
   extremo a extremo; por campo gana lo último y, entre borrar y editar a la vez, la edición. Lo de cada dispositivo
   (calendario, dictado, estadísticas, bienvenida) no viaja. Sin vincular, todo sigue en el dispositivo y el
   trasvase es exportar/importar.
-- **Sin subtareas ni notas** por ahora. Lo que se repite no son tareas recurrentes sino **rutinas**:
+- **Sin subtareas** por ahora (para una lista dentro de una tarea está su nota, con casillas). Lo que se repite no son
+  tareas recurrentes sino **rutinas**:
   no generan copias por día ni se "reinician"; cada día se tachan en su diario.
 - Las secciones son globales y agrupan dentro del día, no son listas independientes.
 - Al completar una tarea baja al final de su bloque; no se oculta.
@@ -2316,12 +2415,14 @@ apariencia es del dispositivo: importar una copia o borrarlo todo no la cambia.
   entiende el analizador del móvil.
 - Modo oscuro sí, pero con la misma identidad: colores apagados y pastel, nada chillón. El papel
   marfil sigue siendo la cara de la app (icono, capturas).
-- Cuatro pestañas y ninguna más (Bandeja, Agenda, Lugares, Ajustes). Lo que no es de primer nivel
-  va en paneles. En el escritorio, Bandeja, Agenda y cesta a la vez en tres columnas; nada que no exista en el móvil.
+- Cinco pestañas y ninguna más (Bandeja, Agenda, Notas, Lugares, Ajustes; Notas la pidió el usuario para la 2.0). Lo que
+  no es de primer nivel va en paneles. En el escritorio, Bandeja, Agenda y cesta a la vez en tres columnas; nada que no exista en el móvil.
 - La cesta es la única lista aparte de las tareas: sin fecha, sin secciones, sin categorías ni
   pasillos. La propia y, si se quiere, cestas compartidas con otras personas (con dueño, sin nombres en lo que se
   añade, solo con la app); compartir tareas, no. No es un sitio al que vayan las tareas ("comprar pan"
   escrito en la barra sigue siendo una tarea).
+- Las notas son texto: sin imágenes, tablas, dibujos ni etiquetas, y no se comparten con otras personas (se envían con la
+  hoja de compartir). La fecha de una nota no la pone en la Agenda: para eso, una tarea.
 - "Al alejarme" no es un lugar: es un aviso de la tarea con su propio punto, que caduca al día y se
   consume al tocarlo. Los radios empiezan en 25 m y la región crece con el error del GPS: iOS no da más.
 
@@ -2349,7 +2450,7 @@ apariencia es del dispositivo: importar una copia o borrarlo todo no la cambia.
     developer.apple.com con el grupo asignado a los dos identificadores (`docs/app-store.md` §1.7).
   - "Run workflow" solo aparece cuando el workflow está en `main`.
   - Se relanza el día 1 de cada dos meses (solo desde `main`) porque TestFlight caduca a los 90 días.
-  - Número de compilación = `github.run_number`; versión = `MARKETING_VERSION` del proyecto (1.8,
+  - Número de compilación = `github.run_number`; versión = `MARKETING_VERSION` del proyecto (2.0,
     cuatro veces en `project.pbxproj`: app y widget, Debug y Release). Tiene que ser mayor que la
     última aprobada, o la subida falla (`ITMS-90186`/`ITMS-90062`): tras cada aprobación se sube.
     Pasos de una actualización en `docs/app-store.md` §9.
