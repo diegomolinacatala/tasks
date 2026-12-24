@@ -243,4 +243,13 @@ describe('rehacer el historial', () => {
     expect(recentDays(rebuilt, TUESDAY).filter((mark) => mark.done)).toHaveLength(5)
     expect(completionRate(rebuilt, TUESDAY)).toBe(1)
   })
+
+  test('la constancia cuenta desde el primer día marcado, con los huecos de entre medias', () => {
+    const created = toInstant(TUESDAY, '09:00')
+    // Del 24 al 28 tocaban cinco y se marcaron dos; hoy aún no está hecha.
+    const rebuilt = routine({ id: 'a', createdAt: created, done: ['2026-09-24', MONDAY] })
+    expect(completionRate(rebuilt, TUESDAY)).toBeCloseTo(2 / 5)
+    // Marcada antes de esos 30 días: cuentan los 30.
+    expect(completionRate({ ...rebuilt, done: ['2026-07-01', MONDAY] }, TUESDAY)).toBeCloseTo(1 / 29)
+  })
 })

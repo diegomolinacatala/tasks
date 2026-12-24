@@ -116,6 +116,41 @@ describe('runDue', () => {
     expect(memory.devices.has('d1')).toBe(true)
   })
 
+  test('un aviso al que se le cambia la hora mientras se manda el de antes sigue en pie', async () => {
+    const { deps, memory, addDevice, now } = setup()
+    await addDevice('d1')
+    await deps.store.replaceSchedule('d1', [
+      { id: 'a', at: now(), payload: 'eA' },
+      { id: 'b', at: now(), payload: 'eA' },
+    ])
+    const later = now() + 3_600_000
+    const sender = {
+      async send(): Promise<PushResult> {
+        await deps.store.replaceSchedule('d1', [
+          { id: 'a', at: later, payload: 'eQ' },
+          { id: 'b', at: later, payload: 'eQ' },
+        ])
+        return 'sent'
+      },
+    }
+
+    expect((await runDue({ ...deps, sender })).sent).toBe(2)
+    expect(memory.items()).toMatchObject([
+      { id: 'a', at: later, attempts: 0 },
+      { id: 'b', at: later, attempts: 0 },
+    ])
+
+    await deps.store.replaceSchedule('d1', [{ id: 'a', at: now(), payload: 'eA' }])
+    const failing = {
+      async send(): Promise<PushResult> {
+        await deps.store.replaceSchedule('d1', [{ id: 'a', at: later, payload: 'eQ' }])
+        return 'retry'
+      },
+    }
+    await runDue({ ...deps, sender: failing })
+    expect(memory.items()).toMatchObject([{ id: 'a', at: later, attempts: 0 }])
+  })
+
   test('respeta el máximo por ejecución', async () => {
     const { deps, memory, addDevice, now } = setup()
     await addDevice('d1')

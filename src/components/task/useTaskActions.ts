@@ -46,6 +46,15 @@ export function useTaskActions() {
     [dispatch],
   )
 
+  /** "Deshacer" un tachado. No alterna: un aviso viejo no puede volver a tachar lo que ya se destachó. */
+  const reopen = useCallback(
+    (id: string) => {
+      haptic('tap')
+      dispatch({ type: 'task/reopen', id })
+    },
+    [dispatch],
+  )
+
   const remove = useCallback(
     (id: string) => {
       const task = latest.current.tasks.find((item) => item.id === id)
@@ -126,7 +135,7 @@ export function useTaskActions() {
   )
 
   return useMemo(
-    () => ({ toggle, remove, toToday, setImportance, toggleRoutine, removeRoutine }),
-    [toggle, remove, toToday, setImportance, toggleRoutine, removeRoutine],
+    () => ({ toggle, reopen, remove, toToday, setImportance, toggleRoutine, removeRoutine }),
+    [toggle, reopen, remove, toToday, setImportance, toggleRoutine, removeRoutine],
   )
 }

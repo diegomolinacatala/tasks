@@ -7,3 +7,8 @@ enum OverdueMover {
         ""
     }
 }
+
+/** Lo mismo para el control del micrófono (`DictateIntent`): el de verdad está en `AppIntents.swift`. */
+enum DictateOpener {
+    static func open() {}
+}

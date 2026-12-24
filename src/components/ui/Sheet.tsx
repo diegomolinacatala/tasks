@@ -45,6 +45,9 @@ export function Sheet({ open, onClose, title, children, footer, className = '', 
   const panel = useRef<HTMLDivElement>(null)
   const scrim = useRef<HTMLElement>(null)
   const gesture = useRef<{ y: number; offset: number; samples: { y: number; t: number }[] } | null>(null)
+  // Un panel que nace abierto monta a la vez su campo con `autoFocus`: cuando corren los efectos el foco ya es suyo.
+  const opener = useRef(open && document.activeElement instanceof HTMLElement ? document.activeElement : null)
+  const field = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     if (open) {
@@ -81,12 +84,15 @@ export function Sheet({ open, onClose, title, children, footer, className = '', 
   // a donde estaba (la fila que lo abrió), para el teclado y el lector de pantalla.
   useEffect(() => {
     if (!open) return
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (active && panel.current?.contains(active)) field.current = active
+    const before = opener.current ?? active
+    opener.current = null
     acquireModal()
     if (screen) track(`sheet/${screen}`)
     const frame = requestAnimationFrame(() => {
       const node = panel.current
-      if (node && !node.contains(document.activeElement)) node.focus({ preventScroll: true })
+      if (node && !node.contains(document.activeElement)) (field.current?.isConnected ? field.current : node).focus({ preventScroll: true })
     })
     return () => {
       cancelAnimationFrame(frame)

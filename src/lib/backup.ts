@@ -1,12 +1,14 @@
 import type { AppState, Place, Reminder, Routine, Section, Settings, Task, Theme } from '../types'
 import { SCHEMA_VERSION, THEMES, defaultSettings } from '../state/reducer'
-import { MAX_ROUTINES, normalizeRoutine } from './routines'
+import { normalizeRoutine } from './routines'
 import { normalizeCalendarSettings } from './calendar'
 import { isValidTime } from './date'
 import { normalizeDuration } from './duration'
 import { normalizeImportance } from './importance'
+import { normalizeNotes } from './notes/model'
+import { compareText } from './order'
 import { cleanUntil } from './period'
-import { MAX_PLACES, cleanAliases, normalizePlace, placeKey } from './places'
+import { cleanAliases, normalizePlace } from './places'
 import { MAX_REMINDERS, normalizeReminder } from './reminders'
 import { normalizeShopping } from './shopping'
 import { normalizeBaskets } from './baskets'
@@ -101,47 +103,52 @@ function normalizeSettings(raw: unknown): Settings {
   }
 }
 
-/** Sin ids repetidos. Las copias anteriores a las rutinas no las traen. */
-function normalizeRoutines(raw: unknown): Routine[] {
+/**
+ * Los elementos de una lista que se entienden, sin ids repetidos. Sin tope: los de añadir cuentan lo de un dispositivo, y
+ * lo de varios vinculados puede sumar más. Cortarlo aquí sería borrarlo en todos.
+ */
+function uniqueList<T extends { id: string }>(raw: unknown, read: (item: unknown) => T | null): T[] {
   if (!Array.isArray(raw)) return []
-  return raw
-    .map(normalizeRoutine)
-    .filter((routine): routine is Routine => routine !== null)
-    .reduce<Routine[]>((acc, routine) => (acc.some((other) => other.id === routine.id) ? acc : [...acc, routine]), [])
-    .slice(0, MAX_ROUTINES)
+  const byId = new Map<string, T>()
+  for (const item of raw.map(read)) if (item && !byId.has(item.id)) byId.set(item.id, item)
+  return [...byId.values()]
 }
 
 /**
- * Sin ids ni nombres repetidos: el nombre es lo que casa con lo dictado ("al llegar a Mercadona"). Un
- * otro nombre que choque con el nombre de otro lugar, o con otro nombre de uno anterior, se descarta.
+ * Dos lugares pueden llamarse igual si se crearon en dos dispositivos: se quedan los dos, cada uno con sus avisos. Un
+ * otro nombre que choque con el nombre de otro lugar, o con otro nombre suyo, sobra: lo pierde el mismo en todos
+ * los dispositivos (el de id mayor), estén en el orden que estén.
  */
 function normalizePlaces(raw: unknown): Place[] {
-  if (!Array.isArray(raw)) return []
-  const unique = raw
-    .map(normalizePlace)
-    .filter((place): place is Place => place !== null)
-    .reduce<Place[]>(
-      (acc, place) =>
-        acc.some((other) => other.id === place.id || placeKey(other.name) === placeKey(place.name)) ? acc : [...acc, place],
-      [],
-    )
-    .slice(0, MAX_PLACES)
-  return unique.reduce<Place[]>((acc, place, index) => {
-    const later = unique.slice(index + 1).map((other) => ({ ...other, aliases: [] }))
-    return [...acc, { ...place, aliases: cleanAliases(place.aliases, place.name, [...acc, ...later]) }]
-  }, [])
+  const places = uniqueList(raw, normalizePlace)
+  const ranked = [...places].sort((a, b) => compareText(a.id, b.id))
+  const clean = ranked.reduce<Map<string, Place>>((acc, place, index) => {
+    const later = ranked.slice(index + 1).map((other) => ({ ...other, aliases: [] }))
+    return acc.set(place.id, { ...place, aliases: cleanAliases(place.aliases, place.name, [...acc.values(), ...later]) })
+  }, new Map())
+  return places.map((place) => clean.get(place.id) ?? place)
 }
 
+interface ReadOptions {
+  /**
+   * Es lo guardado en este dispositivo y no una copia. Lo que apunta a una sección o a un lugar que no están se queda
+   * como está: pueden estar llegando de otro dispositivo, y quitarlo aquí sería quitarlo en todos.
+   */
+  isStored?: boolean
+}
+
+const ANY: Pick<ReadonlySet<string>, 'has'> = { has: () => true }
+
 /** Acepta tanto el fichero de backup como un AppState suelto. */
-export function normalizeState(raw: unknown): AppState | null {
+export function normalizeState(raw: unknown, { isStored = false }: ReadOptions = {}): AppState | null {
   if (!isObject(raw)) return null
   const candidate = isObject(raw.state) ? raw.state : raw
   if (!Array.isArray(candidate.tasks) || !Array.isArray(candidate.sections)) return null
 
   const sections = candidate.sections.map(normalizeSection).filter((s): s is Section => s !== null)
-  const known = new Set(sections.map((section) => section.id))
+  const known = isStored ? ANY : new Set(sections.map((section) => section.id))
   const places = normalizePlaces(candidate.places)
-  const knownPlaces = new Set(places.map((place) => place.id))
+  const knownPlaces = isStored ? ANY : new Set(places.map((place) => place.id))
   const tasks = candidate.tasks
     .map(normalizeTask)
     .filter((task): task is Task => task !== null)
@@ -159,7 +166,9 @@ export function normalizeState(raw: unknown): AppState | null {
     tasks,
     sections,
     places,
-    routines: normalizeRoutines(candidate.routines),
+    // Las copias anteriores a las rutinas no las traen.
+    routines: uniqueList<Routine>(candidate.routines, normalizeRoutine),
+    ...normalizeNotes(candidate.notes, candidate.noteFolders),
     // Las copias anteriores a la cesta no la traen: vacía.
     shopping: normalizeShopping(candidate.shopping, knownPlaces),
     // Las copias no traen cestas compartidas (`serializeBackup`); el estado guardado, sí.
@@ -180,7 +189,17 @@ export function serializeBackup(state: AppState, now: Date = new Date()): string
   return JSON.stringify(file, null, 2)
 }
 
-export function parseBackup(text: string): AppState {
+/** Lo que se añadió a la app con el tiempo: una copia de antes no lo trae. */
+const LATER_PARTS = ['places', 'routines', 'shopping', 'notes'] as const
+export type BackupPart = (typeof LATER_PARTS)[number]
+
+export interface Backup {
+  state: AppState
+  /** Lo que la copia no trae porque aún no existía: al importarla, eso no se toca. */
+  missing: BackupPart[]
+}
+
+export function parseBackup(text: string): Backup {
   let raw: unknown
   try {
     raw = JSON.parse(text)
@@ -189,7 +208,8 @@ export function parseBackup(text: string): AppState {
   }
   const state = normalizeState(raw)
   if (!state) throw new Error(pick({ es: 'El fichero no tiene el formato de una copia de Tasks.', en: 'The file is not a Tasks backup.' }))
-  return state
+  const saved = isObject(raw) && isObject(raw.state) ? raw.state : (raw as Record<string, unknown>)
+  return { state, missing: LATER_PARTS.filter((part) => saved[part] === undefined) }
 }
 
 export function backupFilename(now: Date = new Date()): string {

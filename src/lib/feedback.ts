@@ -2,6 +2,7 @@
  * Sugerencias: quien la manda rodea con el dedo una parte de la pantalla y escribe qué cambiaría. Aquí,
  * la parte pura: el trazo, la zona que abarca, lo que se cuenta de ella y el envío al buzón del Worker.
  */
+import { clip, oneLine } from './clip'
 import type { Language } from './i18n'
 import { pick } from './i18n'
 
@@ -129,8 +130,8 @@ export function samplePoints(region: Region, steps = 5): Point[] {
 }
 
 const shorten = (text: string, max: number) => {
-  const flat = text.replace(/\s+/g, ' ').trim()
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat
+  const flat = oneLine(text)
+  return flat.length > max ? `${clip(flat, max - 1)}…` : flat
 }
 
 /**
@@ -150,11 +151,13 @@ export function describeElements(found: readonly ElementInfo[], withText: boolea
 }
 
 export const cleanMessage = (text: string): string =>
-  text
-    .replace(/\r\n?/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
-    .slice(0, MAX_MESSAGE)
+  clip(
+    text
+      .replace(/\r\n?/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim(),
+    MAX_MESSAGE,
+  )
 
 /** "iPhone · iOS 18.5", "Mac · Safari"… Solo para saber dónde mirar; nada que identifique a nadie. */
 export function deviceLabel(userAgent: string): string {

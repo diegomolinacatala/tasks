@@ -56,6 +56,103 @@ describe('parseRoutine', () => {
   })
 })
 
+describe('de un día a otro y listas de días', () => {
+  test.each([
+    ['gimnasio de lunes a jueves', [1, 2, 3, 4]],
+    ['gimnasio de lunes a domingo', [1, 2, 3, 4, 5, 6, 7]],
+    ['gimnasio de martes a sábado', [2, 3, 4, 5, 6]],
+    ['gimnasio de domingo a martes', [1, 2, 7]],
+    ['gimnasio lunes a viernes', [1, 2, 3, 4, 5]],
+    ['gimnasio de lunes a jueves y sábados', [1, 2, 3, 4, 6]],
+    ['gimnasio cada lunes y cada viernes', [1, 5]],
+    ['gimnasio todos los lunes y todos los miércoles', [1, 3]],
+    ['gimnasio lunes, miércoles y viernes', [1, 3, 5]],
+    ['gimnasio lunes a jueves', [1, 2, 3, 4]],
+    ['gimnasio lunes a domingo', [1, 2, 3, 4, 5, 6, 7]],
+  ])('«%s»', (input, days) => {
+    expect(parseRoutine(input, NOW)).toMatchObject({ title: 'Gimnasio', days, time: null })
+  })
+
+  test('con artículos es un plazo, y dos días sueltos no dicen que se repita', () => {
+    expect(parseRoutine('gimnasio del lunes al viernes', NOW)).toBeNull()
+    expect(parseRoutine('llamar el lunes a Domingo', NOW)).toBeNull()
+    expect(parseRoutine('feria sábado y domingo', NOW)).toBeNull()
+  })
+
+  test('a secas y sin empezar en lunes son esos días, una vez', () => {
+    expect(parseRoutine('viaje viernes a domingo', NOW)).toBeNull()
+    expect(parseRoutine('cambiar cita lunes a martes', NOW)).toBeNull()
+  })
+
+  test('«la reunión de los lunes» no deja el «de»', () => {
+    expect(parseRoutine('preparar la reunión de los lunes con Ana', NOW)).toMatchObject({ title: 'Preparar la reunión con Ana', days: [1] })
+  })
+})
+
+describe('cada día y un número', () => {
+  test.each([
+    ['meditar cada día 10 minutos', 'Meditar 10 minutos'],
+    ['gimnasio cada día 1 hora', 'Gimnasio 1 hora'],
+    ['leer cada día 20 páginas', 'Leer 20 páginas'],
+    ['andar cada día 10000 pasos', 'Andar 10000 pasos'],
+    ['andar cada día 5 km', 'Andar 5 km'],
+    ['comer cada día 1 manzana', 'Comer 1 manzana'],
+    ['todos los días 8 vasos de agua', '8 vasos de agua'],
+    ['tomar la pastilla cada día 3 veces', 'Tomar la pastilla 3 veces'],
+  ])('«%s»: lo que se hace, todos los días', (input, title) => {
+    expect(parseRoutine(input, NOW)).toMatchObject({ title, days: [1, 2, 3, 4, 5, 6, 7], time: null })
+  })
+
+  test.each([
+    'cada día 5 pagar el alquiler',
+    'pagar el alquiler cada día 5',
+    'cada día 1 pagar la hipoteca',
+    'pagar cada día 1 la hipoteca',
+    'cada día 1 y 15 cobrar',
+    'pagar la luz todos los días 15 de cada mes',
+    'pagar el gimnasio cada día 5 a las 10',
+  ])('«%s»: una vez al mes, no es una rutina', (input) => {
+    expect(parseRoutine(input, NOW)).toBeNull()
+  })
+})
+
+describe('la franja decide la hora', () => {
+  test.each([
+    ['pastilla cada noche a las 10', '22:00'],
+    ['pastilla todas las noches a las 12', '00:00'],
+    ['pastilla cada mañana a las 7', '07:00'],
+    ['pastilla todas las tardes a las 7:30', '19:30'],
+    ['pastilla todos los días a las 7 de la mañana', '07:00'],
+    ['pastilla todos los días a las 8', '08:00'],
+    ['cada mediodía pastilla', '14:00'],
+  ])('«%s» → %s', (input, time) => {
+    expect(parseRoutine(input, NOW)).toMatchObject({ title: 'Pastilla', days: [1, 2, 3, 4, 5, 6, 7], time })
+  })
+
+  test('pegada a los días', () => {
+    expect(parseRoutine('cine los viernes noche', NOW)).toMatchObject({ title: 'Cine', days: [5], time: '21:00' })
+    expect(parseRoutine('inglés los lunes y jueves tarde a las 5', NOW)).toMatchObject({ title: 'Inglés', days: [1, 4], time: '17:00' })
+    expect(parseRoutine('los viernes noche de pelis', NOW)).toMatchObject({ title: 'Noche de pelis', days: [5], time: null })
+  })
+})
+
+describe('pedida como un aviso', () => {
+  test('su hora es la de la rutina', () => {
+    expect(parseRoutine('recuérdame todos los días a las 9 que tome la pastilla', NOW)).toMatchObject({ title: 'Tomar la pastilla', time: '09:00' })
+    expect(parseRoutine('tomar la pastilla, recuérdamelo cada noche a las 10', NOW)).toMatchObject({ title: 'Tomar la pastilla', time: '22:00' })
+    expect(parseRoutine('avísame los lunes a las 8 de sacar la basura', NOW)).toMatchObject({ title: 'Sacar la basura', days: [1], time: '08:00' })
+  })
+
+  test('sin hora, a las 9, como el aviso de un día', () => {
+    expect(parseRoutine('recuérdame cada lunes sacar la basura', NOW)).toMatchObject({ title: 'Sacar la basura', days: [1], time: '09:00' })
+  })
+
+  test('las muletillas no son del título', () => {
+    expect(parseRoutine('tengo que beber agua todos los días', NOW)).toMatchObject({ title: 'Beber agua', time: null })
+    expect(parseRoutine('¿me recuerdas que todos los lunes tengo que sacar la basura?', NOW)).toMatchObject({ title: 'Sacar la basura', time: null })
+  })
+})
+
 describe('cada semana', () => {
   // Viernes 11 de septiembre de 2026.
   const friday = new Date(2026, 8, 11, 10).getTime()

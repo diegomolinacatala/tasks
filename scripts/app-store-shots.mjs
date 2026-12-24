@@ -1,8 +1,9 @@
-// Capturas de la App Store (1320 × 2868 px, iPhone de 6,9"), en el orden en que se suben. Ocho, que
-// cuentan cómo funciona la app de principio a fin: escribir como se habla, el ordenador vinculado (la app de
-// escritorio en un portátil, con el iPhone delante), las cestas compartidas, el día en el horario (con
-// soltar a la hora que se quiera), los avisos por lugar, las rutinas, lo que se hace sin abrirla (widgets,
-// el micrófono, Siri y el aviso al acabar) y que todo es tuyo (en modo oscuro). Cada una es
+// Capturas de la App Store (1320 × 2868 px, iPhone de 6,9"), en el orden en que se suben. Nueve, que
+// cuentan cómo funciona la app de principio a fin: escribir como se habla, las notas (y una línea que pasa a
+// las tareas), el ordenador vinculado (la app de escritorio en un portátil, con el iPhone delante), las cestas
+// compartidas, el día en el horario (con soltar a la hora que se quiera), los avisos por lugar, las rutinas, lo
+// que se hace sin abrirla (widgets, el micrófono, Siri y el aviso al acabar) y que todo es tuyo (en modo
+// oscuro). Cada una es
 // la app real (build de producción, datos de ejemplo) dentro de un iPhone, con titular, el número en
 // romanos y un detalle que sale del marco (store-frames.mjs).
 //
@@ -19,7 +20,7 @@ import { build, preview } from 'vite'
 import { decodePng, encodePng, launch, renderHtml, sleep } from './edge.mjs'
 import { sampleState, writeStateExpression } from './sample-state.mjs'
 import { STORE_COPY } from './store-copy.mjs'
-import { FONTS, READY, creed, device, frame, inviteCard, laptop, linkedPill, notification, resultCard, slotCard } from './store-frames.mjs'
+import { FONTS, READY, creed, device, frame, inviteCard, laptop, linkedPill, noteTools, notification, resultCard, slotCard } from './store-frames.mjs'
 import { WIDGET_LABELS, dictateWidget, lockScreenRoutines, mediumWidget, routinesWidget } from './store-widgets.mjs'
 
 const LANG = process.argv.includes('--en') ? 'en' : 'es'
@@ -165,6 +166,15 @@ try {
   await sleep(800)
   screens.routines = await capture()
 
+  // Una nota abierta, para leerla: con su título, sus casillas y sus listas.
+  await click('.tabs__tab', T.tabs.notes)
+  await waitFor(`document.querySelector('.note-row__open')`)
+  await click('.note-row__open', T.note.open)
+  await waitFor(`document.querySelector('.note-page .note-line')`)
+  await sleep(900)
+  screens.note = await capture()
+
+  await open()
   await click('.tabs__tab', T.tabs.places)
   await waitFor(`document.querySelector('.place-card')`)
   await sleep(900)
@@ -223,10 +233,22 @@ try {
       }),
     ],
     [
-      '02-ordenador',
+      '02-notas',
+      frame({
+        theme: 'sand',
+        numeral: 'II',
+        ...c.notes,
+        content:
+          device(screens.note, 300, { tilt: 2 }) +
+          noteTools({ style: 'left:18px;top:706px;width:252px;transform:rotate(-2deg)' }) +
+          resultCard(T.note.task, [T.note.when], 'right:16px;top:782px;width:306px;transform:rotate(-2deg)'),
+      }),
+    ],
+    [
+      '03-ordenador',
       frame({
         theme: 'night',
-        numeral: 'II',
+        numeral: 'III',
         ...c.computer,
         content:
           laptop(screens.computer, { url: T.url, top: 300, left: 8, width: 432, tilt: -1.5 }) +
@@ -235,18 +257,18 @@ try {
       }),
     ],
     [
-      '03-compartidas',
+      '04-compartidas',
       frame({
         theme: 'sand',
-        numeral: 'III',
+        numeral: 'IV',
         ...c.shared,
         content: device(screens.shared, 300, { tilt: 2 }) + inviteCard({ ...T.invite, style: 'left:16px;top:672px;width:282px;transform:rotate(-2deg)' }),
       }),
     ],
     [
-      '04-horario',
+      '05-horario',
       frame({
-        numeral: 'IV',
+        numeral: 'V',
         ...c.day,
         content:
           device(screens.schedule, 300, { tilt: 2 }) +
@@ -260,15 +282,16 @@ try {
             ],
             start: 16.75,
             duration: 30,
+            english: LANG === 'en',
             style: 'left:16px;top:640px;width:300px;transform:rotate(-2deg)',
           }),
       }),
     ],
     [
-      '05-lugares',
+      '06-lugares',
       frame({
         theme: 'sand',
-        numeral: 'V',
+        numeral: 'VI',
         ...c.places,
         content:
           device(screens.places, 300, { tilt: -2 }) +
@@ -279,22 +302,22 @@ try {
       }),
     ],
     [
-      '06-rutinas',
+      '07-rutinas',
       frame({
         theme: 'night',
-        numeral: 'VI',
+        numeral: 'VII',
         ...c.routines,
         content:
           device(screens.routines, 300, { tilt: 2 }) +
-          `<div class="float" style="left:34px;top:676px;transform:rotate(-1.5deg)">${lockScreenRoutines({ date: today, title: T.gym, detail: T.gymDetail, emoji: '🏋️', pending: '📖' })}</div>`,
+          `<div class="float" style="left:28px;top:676px;transform:rotate(-1.5deg)">${lockScreenRoutines({ date: today, title: T.gym, detail: T.gymDetail, emoji: '🏋️', pending: '📖' })}</div>`,
       }),
     ],
-    ['07-sin-abrir', widgetsFrame(c.widgets, labels, icon)],
+    ['08-sin-abrir', widgetsFrame(c.widgets, labels, icon)],
     [
-      '08-tuyas',
+      '09-tuyas',
       frame({
         theme: 'night',
-        numeral: 'VIII',
+        numeral: 'IX',
         ...c.private,
         content:
           device(screens.dark, 410, { tilt: -2, dark: true }) +
@@ -328,7 +351,7 @@ function widgetsFrame(copy, labels, icon) {
   const w = T.widgets
   return frame({
     theme: 'sand',
-    numeral: 'VII',
+    numeral: 'VIII',
     ...copy,
     content: `
       <div class="float" style="left:34px;top:262px">${mediumWidget(w.today, 5, labels)}</div>

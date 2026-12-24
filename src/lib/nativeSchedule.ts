@@ -111,7 +111,8 @@ export function fitSchedule(entries: readonly ScheduleEntry[], slots: number): S
 /** Qué debe tener programado el iPhone ahora: regiones primero y, con el hueco que dejan, lo más próximo. */
 export function nativePlan(state: AppState, now: number): NativePlan {
   const alerts = placeAlerts(state, isoOfInstant(now), now)
-  const entries = fitSchedule(upcomingSchedule(state, now), MAX_PENDING - alerts.length)
+  // Sin tope: recortar a lo más próximo antes de repartir dejaría solo rutinas si hay muchas.
+  const entries = fitSchedule(upcomingSchedule(state, now, Number.POSITIVE_INFINITY), MAX_PENDING - alerts.length)
 
   const timedIds = new Set<number>()
   const timed = entries.map((entry): TimedNotification => {

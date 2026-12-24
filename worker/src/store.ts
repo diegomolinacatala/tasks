@@ -56,12 +56,13 @@ function keyConditions(
   db: D1Database,
   sqlPrefix: string,
   keys: readonly ItemKey[],
+  until: number,
   leading: readonly unknown[] = [],
 ): D1PreparedStatement[] {
-  return chunk(keys, Math.floor((MAX_PARAMS - leading.length) / 2)).map((group) =>
+  return chunk(keys, Math.floor((MAX_PARAMS - leading.length - 1) / 2)).map((group) =>
     db
-      .prepare(`${sqlPrefix} WHERE ${group.map(() => '(device_id = ? AND id = ?)').join(' OR ')}`)
-      .bind(...leading, ...group.flatMap((key) => [key.deviceId, key.id])),
+      .prepare(`${sqlPrefix} WHERE at <= ? AND (${group.map(() => '(device_id = ? AND id = ?)').join(' OR ')})`)
+      .bind(...leading, until, ...group.flatMap((key) => [key.deviceId, key.id])),
   )
 }
 
@@ -231,13 +232,13 @@ export function d1Store(db: D1Database): Store {
       }))
     },
 
-    async deleteItems(keys) {
-      if (keys.length) await db.batch(keyConditions(db, 'DELETE FROM schedule', keys))
+    async deleteItems(keys, until) {
+      if (keys.length) await db.batch(keyConditions(db, 'DELETE FROM schedule', keys, until))
     },
 
-    async bumpAttempts(keys, retryAt) {
+    async bumpAttempts(keys, retryAt, until) {
       if (keys.length) {
-        await db.batch(keyConditions(db, 'UPDATE schedule SET attempts = attempts + 1, at = ?', keys, [retryAt]))
+        await db.batch(keyConditions(db, 'UPDATE schedule SET attempts = attempts + 1, at = ?', keys, until, [retryAt]))
       }
     },
 

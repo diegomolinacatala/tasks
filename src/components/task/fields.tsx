@@ -176,6 +176,8 @@ export function SectionField({ sectionId, onChange }: SectionFieldProps) {
   const state = useAppState()
   const dispatch = useDispatch()
   const sections = sortedSections(state)
+  // Una que ya no existe (borrada en otro dispositivo) es ninguna, como en la Agenda.
+  const known = sections.some((section) => section.id === sectionId)
   const copy = useCopy(COPY)
   const [draft, setDraft] = useState<string | null>(null)
   // Escape descarta lo escrito; cualquier otra forma de salir del campo (Intro, tocar fuera) lo crea.
@@ -198,7 +200,7 @@ export function SectionField({ sectionId, onChange }: SectionFieldProps) {
     <>
       <p className="sheet__title">{copy.section}</p>
       <div className="sheet__chips">
-        <button type="button" className={`chip ${sectionId === null ? 'is-active' : ''}`} onClick={() => onChange(null)}>
+        <button type="button" className={`chip ${known ? '' : 'is-active'}`} onClick={() => onChange(null)}>
           {copy.none}
         </button>
         {sections.map((section) => (

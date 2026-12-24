@@ -1,4 +1,5 @@
 import type { IsoDate, Place, PlaceTrigger, ReminderDraft } from '../types'
+import { oneLine } from './clip'
 import { addDays, isValidTime, isoOfInstant, toInstant, toIso } from './date'
 import { normalizeDuration } from './duration'
 import type { ParsedTask } from './parse'
@@ -44,7 +45,7 @@ function remindersOf(raw: unknown, hasInstant: boolean, now: number): ReminderDr
 
 function placeOf(raw: unknown): { name: string; on: PlaceTrigger } | null {
   if (!isObject(raw) || typeof raw.name !== 'string' || (raw.on !== 'arrive' && raw.on !== 'leave')) return null
-  const name = raw.name.replace(/\s+/g, ' ').trim().slice(0, MAX_PLACE_NAME)
+  const name = oneLine(raw.name, MAX_PLACE_NAME)
   return name ? { name, on: raw.on } : null
 }
 
@@ -74,7 +75,7 @@ export function draftsFromInterpreted(raw: unknown, now: number, places: readonl
       spoken?.reminders.find((reminder) => reminder.kind === 'here') ??
       (saidHere && said.on === 'leave' && places !== null ? ({ kind: 'here', radius: DEFAULT_HERE_RADIUS, from: null, since: now } as const) : undefined)
     const heard = said && (spokenHere || saidHere) ? null : said
-    const rawTitle = item.title.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE)
+    const rawTitle = oneLine(item.title, MAX_TITLE)
     // Sin lugares en esta plataforma (la PWA) el lugar no se tira: se queda dicho en el título.
     const title = places === null && heard && rawTitle ? `${rawTitle} (${lowerFirst(placeTriggerLabel(heard.name, heard.on))})` : rawTitle
     if (!title) return []

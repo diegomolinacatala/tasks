@@ -96,6 +96,14 @@
 		</dict>
 		<dict>
 			<key>UIApplicationShortcutItemType</key>
+			<string>$(PRODUCT_BUNDLE_IDENTIFIER).note</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Nueva nota</string>
+			<key>UIApplicationShortcutItemIconSymbolName</key>
+			<string>square.and.pencil</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemType</key>
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER).week</string>
 			<key>UIApplicationShortcutItemTitle</key>
 			<string>Agenda</string>

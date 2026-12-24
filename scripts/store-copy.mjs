@@ -1,19 +1,21 @@
-// Los textos de las capturas de la App Store, en español y en inglés (app-store-shots.mjs). Ocho
-// capturas que cuentan cómo funciona la app, en orden: escribir como se habla, el ordenador vinculado, las
-// cestas compartidas, el día en el horario, los avisos por lugar, las rutinas, lo que se hace sin abrirla y
-// que todo es tuyo.
+// Los textos de las capturas de la App Store, en español y en inglés (app-store-shots.mjs). Nueve
+// capturas que cuentan cómo funciona la app, en orden: escribir como se habla, las notas, el ordenador
+// vinculado, las cestas compartidas, el día en el horario, los avisos por lugar, las rutinas, lo que se hace
+// sin abrirla y que todo es tuyo.
 // Titulares cortos, que se lean en la miniatura de la búsqueda; entre asteriscos, lo que va en cursiva
 // y color. Los nombres son los de la gente del autor (la cena es con Carlota, su novia): no cambiarlos.
 
 export const STORE_COPY = {
   es: {
-    tabs: { inbox: 'Bandeja', places: 'Lugares' },
+    tabs: { inbox: 'Bandeja', notes: 'Notas', places: 'Lugares' },
     untimed: 'Sin hora',
     schedule: 'Horario',
     phrase: 'Cena con Carlota el viernes a las 9 de la noche',
     resultTitle: 'Cena con Carlota',
     atTime: 'A la hora',
     sayIt: 'o díctalo',
+    // La nota que se abre y la línea suya que pasa a las tareas.
+    note: { open: 'Lisboa', task: 'Pedirle la maleta a Sarita', when: 'Mañana' },
     now: 'ahora',
     earlier: 'hace 2 h',
     later: 'hace 20 min',
@@ -41,7 +43,7 @@ export const STORE_COPY = {
     privateLines: ['Sin cuentas', 'Sin anuncios', 'Lo que compartes, cifrado'],
     widgets: {
       today: [
-        { title: 'Reunión con Jorge', event: '#1a73e8', detail: '11:00' },
+        { title: 'Reunión de equipo', event: '#1a73e8', detail: '11:00' },
         { title: 'Pagar la factura de la luz', overdue: true, detail: 'Ayer', weight: 0.3 },
         { title: 'Preparar la presentación', weight: 0.6 },
         { title: 'Enviar el presupuesto a David', detail: '12:00' },
@@ -62,6 +64,11 @@ export const STORE_COPY = {
         kicker: 'Apunta en segundos',
         title: 'Escríbelo *como lo dices*.',
         sub: '«Cena con Carlota el viernes a las 9»: el día, la hora y el aviso salen solos. O díctalo.',
+      },
+      notes: {
+        kicker: 'Notas',
+        title: 'Para todo *lo demás*.',
+        sub: 'Títulos, listas, casillas y carpetas. Y si una línea es para hacer, pasa a tus tareas de un toque.',
       },
       computer: {
         kicker: 'En tu ordenador',
@@ -86,13 +93,14 @@ export const STORE_COPY = {
     },
   },
   en: {
-    tabs: { inbox: 'Inbox', places: 'Places' },
+    tabs: { inbox: 'Inbox', notes: 'Notes', places: 'Places' },
     untimed: 'No time',
     schedule: 'Schedule',
     phrase: 'Dinner with Carlota on Friday at 9pm',
     resultTitle: 'Dinner with Carlota',
     atTime: 'On time',
     sayIt: 'or say it',
+    note: { open: 'Lisbon', task: 'Borrow Sarita’s suitcase', when: 'Tomorrow' },
     now: 'now',
     earlier: '2h ago',
     later: '20m ago',
@@ -116,7 +124,7 @@ export const STORE_COPY = {
     privateLines: ['No accounts', 'No ads', 'What you share, encrypted'],
     widgets: {
       today: [
-        { title: 'Meeting with Jorge', event: '#1a73e8', detail: '11:00 AM' },
+        { title: 'Team meeting', event: '#1a73e8', detail: '11:00 AM' },
         { title: 'Pay the electricity bill', overdue: true, detail: 'Yesterday', weight: 0.3 },
         { title: 'Prepare the presentation', weight: 0.6 },
         { title: 'Send the quote to David', detail: '12:00 PM' },
@@ -137,6 +145,11 @@ export const STORE_COPY = {
         kicker: 'Jot it down in seconds',
         title: 'Type it *like you talk*.',
         sub: '“Dinner with Carlota on Friday at 9pm”: day, time and reminder fill themselves in. Or just say it.',
+      },
+      notes: {
+        kicker: 'Notes',
+        title: 'For everything *else*.',
+        sub: 'Titles, lists, checkboxes and folders. And when a line is something to do, one tap turns it into a task.',
       },
       computer: {
         kicker: 'On your computer',

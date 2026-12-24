@@ -28,3 +28,7 @@
 "Dictar tarea" = "Dictate task";
 "Abre Tasks escuchando: di la tarea y listo." = "Opens Tasks listening: say the task and you’re done.";
 "Dictar" = "Dictate";
+
+/* Nueva nota */
+"Nueva nota" = "New note";
+"Abre Tasks en una nota nueva, con el teclado listo para escribir." = "Opens Tasks on a new note, with the keyboard ready to write.";

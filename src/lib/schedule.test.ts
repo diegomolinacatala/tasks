@@ -29,6 +29,8 @@ const stateOf = (tasks: Task[], digest = { enabled: false, time: '08:30' }): App
   sections: [{ id: 's1', name: 'Trabajo', order: 0, collapsed: false }],
   places: [],
   routines: [],
+  notes: [],
+  noteFolders: [],
   shopping: { items: [], history: [], placeId: null },
   baskets: [],
   collapsed: { overdue: false, backlog: false, routines: false },
@@ -274,6 +276,17 @@ describe('tareas con plazo', () => {
     ])
     expect(entries.every((entry) => !entry.overdue && entry.taskId === 'p')).toBe(true)
     expect(entries[0]?.body).toBe('Ahora · 18:00')
+  })
+
+  test('un aviso de días antes empieza por el primer día que aún no ha avisado', () => {
+    const days = (count: number) => {
+      const long = period({ date: '2026-09-01', until: '2026-09-30', time: '09:00', reminders: [{ id: 'r', kind: 'before', minutes: count * 1440 }] })
+      return upcomingSchedule(stateOf([long]), NOW).map((entry) => [entry.id, entry.at])
+    }
+    // Hoy a las 9 ya sonó el de mañana; el siguiente es, mañana, el de pasado.
+    expect(days(1)[0]).toEqual(['r-20260913', toInstant('2026-09-12', '09:00')])
+    expect(days(7)[0]).toEqual(['r-20260919', toInstant('2026-09-12', '09:00')])
+    expect(days(7)).toHaveLength(days(0).length)
   })
 
   test('hecha, no suena', () => {

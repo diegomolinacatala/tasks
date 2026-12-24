@@ -1,5 +1,5 @@
-import { Activity, Suspense, lazy, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { ComponentType, ReactNode } from 'react'
+import { Activity, Suspense, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { finishBoot } from './lib/boot'
 import { track, trackBoot } from './lib/stats/bus'
 import { shouldAskStats } from './lib/stats/settings'
@@ -7,9 +7,7 @@ import type { ComposeTarget } from './lib/compose'
 import { composeTargets } from './lib/compose'
 import { relativeLabel, shortTime } from './lib/date'
 import { periodLabel } from './lib/period'
-import { suggestEmoji } from './lib/emoji'
 import { capitalize } from './lib/title'
-import { createId } from './lib/id'
 import { INBOX_EVENT } from './lib/inbox'
 import { SAVE_FAILED_EVENT } from './lib/persistence'
 import { draftsFromInterpreted } from './lib/interpret'
@@ -17,9 +15,7 @@ import type { ParsedTask } from './lib/parse'
 import { parseSpoken, warmUpParser } from './lib/parse'
 import { isNative, showsPlaces } from './lib/platform'
 import { haptic } from './lib/platform/feedback'
-import type { RoutineDraft } from './lib/repeat'
 import { parseRoutine } from './lib/repeat'
-import { ALL_DAYS, MAX_ROUTINES, daysLabel, isoWeekday } from './lib/routines'
 import { applyTheme } from './lib/theme'
 import type { WelcomeRun } from './lib/welcome'
 import { FULL_WELCOME, WELCOME_VERSION, availablePlates, welcomeOnLaunch } from './lib/welcome'
@@ -33,96 +29,63 @@ import { Composer } from './components/compose/Composer'
 import { SizingContext } from './components/importance/sizing'
 import { useAddTasks } from './components/compose/useAddTasks'
 import { usePush } from './components/push/pushContext'
+import { useAddRoutines } from './components/routines/useAddRoutines'
 import { useNotificationActions } from './components/push/useNotificationActions'
 import { TabBar } from './components/shell/TabBar'
+import {
+  BasketPanel,
+  BasketPopover,
+  CalendarExportSync,
+  FeedbackMode,
+  InboxView,
+  NativeInbox,
+  NativeWidget,
+  NoteStage,
+  NotesDock,
+  NotesView,
+  PlaceTasksSheet,
+  PlacesView,
+  RoutineSheet,
+  SectionSheet,
+  SettingsView,
+  StatsPrompt,
+  StatsRunner,
+  TaskSheet,
+  UpdatePrompt,
+  Welcome,
+  loadSheets,
+} from './components/shell/screens'
+import { useDesktopKeys } from './components/shell/useDesktopKeys'
+import { useDock } from './components/shell/useDock'
 import { useKeyboardInset } from './components/shell/useKeyboardInset'
 import { useNativeActions } from './components/shell/useNativeActions'
+import { useOpenNote } from './components/shell/useOpenNote'
 import type { RowActions } from './components/task/rowActions'
 import type { TaskOrigin } from './components/task/TaskSheet'
 import { OPEN_TASK_EVENT, RowActionsContext } from './components/task/rowActions'
 import { useTaskActions } from './components/task/useTaskActions'
-import { IconBasket, IconTextSize } from './components/ui/Icons'
 import { HereLocatorProvider } from './components/places/HereLocator'
 import { pendingCount } from './lib/shopping'
-import { OPEN_BASKET_EVENT } from './lib/basketTab'
-import { isTypingTarget, useDesktop } from './lib/desktop'
+import { OPEN_BASKET_EVENT, openBasket as openBasketTab } from './lib/basketTab'
+import { useDesktop } from './lib/desktop'
+import { dayToSee, isInView } from './lib/landing'
+import { newNoteFolder } from './lib/notes/folder'
+import { openNote } from './lib/notes/open'
+import { revealRow } from './lib/reveal'
 import { DesktopNav } from './components/shell/DesktopNav'
+import { HeaderButtons } from './components/shell/HeaderButtons'
 import { Skeleton } from './components/ui/Skeleton'
 import { useToast } from './components/ui/Toast'
 import { AgendaView } from './components/views/AgendaView'
 import './components/shell/shell.css'
 
-// Lo que no se ve al arrancar va en su propio trozo: la Bandeja y los paneles se piden en cuanto la
-// agenda está pintada (abrirlos no espera a nada); Lugares y Ajustes, la primera vez que se abren.
-const SIZING_HINT_KEY = 'tasks:sizing-hint'
-
-const loadInbox = () => import('./components/views/InboxView')
-const loadBasket = () => import('./components/shopping/BasketPopover')
-const loadSheets = () =>
-  Promise.all([loadInbox(), import('./components/task/TaskSheet'), import('./components/section/SectionSheet'), loadBasket()])
-const BasketPopover = lazy(() => loadBasket().then((module) => ({ default: module.BasketPopover })))
-const BasketPanel = lazy(() => import('./components/shopping/BasketPanel').then((module) => ({ default: module.BasketPanel })))
-const InboxView = lazy(() => loadInbox().then((module) => ({ default: module.InboxView })))
-const TaskSheet = lazy(() => import('./components/task/TaskSheet').then((module) => ({ default: module.TaskSheet })))
-const SectionSheet = lazy(() => import('./components/section/SectionSheet').then((module) => ({ default: module.SectionSheet })))
-const RoutineSheet = lazy(() => import('./components/routines/RoutineSheet').then((module) => ({ default: module.RoutineSheet })))
-const PlacesView = lazy(() => import('./components/places/PlacesView').then((module) => ({ default: module.PlacesView })))
-const SettingsView = lazy(() => import('./components/settings/SettingsView').then((module) => ({ default: module.SettingsView })))
-const FeedbackMode = lazy(() => import('./components/feedback/FeedbackMode').then((module) => ({ default: module.FeedbackMode })))
-const PlaceTasksSheet = lazy(() =>
-  import('./components/places/PlaceTasksSheet').then((module) => ({ default: module.PlaceTasksSheet })),
-)
-const NativeWidget = lazy(() => import('./components/widget/NativeWidget').then((module) => ({ default: module.NativeWidget })))
-const NativeInbox = lazy(() => import('./components/shell/NativeInbox').then((module) => ({ default: module.NativeInbox })))
-// Avisa de las versiones nuevas de la App Store (en local, con una de muestra si se pide).
-const UpdatePrompt = lazy(() => import('./components/update/UpdatePrompt').then((module) => ({ default: module.UpdatePrompt })))
-// Las tareas con hora al calendario del iPhone, si se ha elegido uno (en local, al de muestra).
-// Solo hace algo con el permiso del calendario.
-const CalendarExportSync = lazy(() =>
-  import('./components/calendar/CalendarExportSync').then((module) => ({ default: module.CalendarExportSync })),
-)
-// Estadísticas anónimas: el recolector (solo si están encendidas) y la ficha que pide el detalle, una vez.
-const StatsRunner = lazy(() => import('./components/stats/StatsRunner').then((module) => ({ default: module.StatsRunner })))
-const StatsPrompt = lazy(() => import('./components/stats/StatsPrompt').then((module) => ({ default: module.StatsPrompt })))
-// La bienvenida sale la primera vez, tras una actualización que traiga láminas nuevas y desde Ajustes.
-// Si su trozo no llegara a cargarse (o tardara más de la cuenta), la app se abre igual (y no se da por vista).
-const WELCOME_LOAD_MS = 8000
-const Welcome = lazy<ComponentType<WelcomeHandlers>>(() =>
-  Promise.race([
-    import('./components/welcome/Welcome').then((module) => ({ default: module.Welcome })),
-    new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('welcome timeout')), WELCOME_LOAD_MS)),
-  ]).catch(() => ({ default: WelcomeUnavailable })),
-)
-
-interface WelcomeHandlers {
-  run: WelcomeRun
-  quick?: boolean
-  askStats?: boolean
-  onReady?: () => void
-  onDone: () => void
-  onUnavailable: () => void
-}
-
-function WelcomeUnavailable({ onReady, onUnavailable }: WelcomeHandlers) {
-  useEffect(() => {
-    onReady?.()
-    onUnavailable()
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
-  return null
-}
-
 const COPY = {
   es: {
-    routineLimit: (max: number) => `Ya hay ${max} rutinas: borra alguna para añadir otra.`,
-    routine: (name: string) => `Rutina: ${name}`,
     undo: 'Deshacer',
     view: 'Ver',
     inbox: 'Bandeja',
     noDate: 'Sin fecha',
     many: (count: number, titles: string) => `${count} tareas: ${titles}`,
-    sizing: 'Tamaño según importancia',
-    sizingHint: 'Arrastra el número de cada tarea: hacia arriba, más grande; hacia abajo, más pequeña.',
-    basket: (count: number) => (count ? `Cesta, ${count} por comprar` : 'Cesta'),
     noSection: 'sin sección',
     stopWriting: 'Dejar de escribir',
     schedule: 'Horario',
@@ -131,16 +94,11 @@ const COPY = {
     exportNow: 'Exportar',
   },
   en: {
-    routineLimit: (max: number) => `You already have ${max} routines: delete one to add another.`,
-    routine: (name: string) => `Routine: ${name}`,
     undo: 'Undo',
     view: 'View',
     inbox: 'Inbox',
     noDate: 'No date',
     many: (count: number, titles: string) => `${count} tasks: ${titles}`,
-    sizing: 'Size by importance',
-    sizingHint: 'Drag each task’s number: up makes it bigger, down makes it smaller.',
-    basket: (count: number) => (count ? `Basket, ${count} to buy` : 'Basket'),
     noSection: 'no section',
     stopWriting: 'Stop writing',
     schedule: 'Schedule',
@@ -155,6 +113,8 @@ const API_URL = import.meta.env.VITE_PUSH_API
 
 /** Lo que se espera tras el arranque para preparar el analizador (la entrada de la app dura menos). */
 const WARM_UP_MS = 1200
+/** …y para pedir Notas (con su editor), que así se abren en el mismo toque. */
+const NOTES_LOAD_MS = 2600
 
 /** Las pestañas donde se escribe y se ordena: llevan el compositor y el modo "Aa". */
 const WRITING: ReadonlySet<TabId> = new Set(['inbox', 'agenda'])
@@ -208,6 +168,8 @@ export function App() {
   // La cesta (la lista de la compra), desplegada desde su icono; se monta la primera vez que se abre.
   const [basketOpen, setBasketOpen] = useState(false)
   const [basketUsed, setBasketUsed] = useState(false)
+  // Notas ya está pedida: la nota abierta (y su editor) se monta sin esperar a nada.
+  const [notesReady, setNotesReady] = useState(false)
   // La barra de escribir tiene el foco: las pestañas se apartan y la lista queda tras un velo.
   const [composing, setComposing] = useState(false)
   // Modo sugerencia (desde Ajustes): ir a cualquier sitio, rodearlo y escribir qué cambiarías.
@@ -241,7 +203,11 @@ export function App() {
     void loadSheets()
     // Con la app ya entrada, en un rato libre: la primera tecla en la barra no espera a compilar nada.
     const warm = window.setTimeout(() => warmUpParser(Date.now()), WARM_UP_MS)
-    return () => window.clearTimeout(warm)
+    const notes = window.setTimeout(() => setNotesReady(true), NOTES_LOAD_MS)
+    return () => {
+      window.clearTimeout(warm)
+      window.clearTimeout(notes)
+    }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Si los avisos no se pueden programar, se dice una vez (no en cada reintento); Ajustes lo repite.
@@ -268,7 +234,11 @@ export function App() {
     if (node && top > 0) node.scrollTop = top
   }, [shownTab])
 
-  const go = useCallback((next: TabId) => {
+  // En un ordenador la Bandeja y la Agenda son la misma pantalla: la pestaña es siempre la Agenda.
+  const onDesktop = useRef(desktop)
+  onDesktop.current = desktop
+  const go = useCallback((asked: TabId) => {
+    const next = onDesktop.current && asked === 'inbox' ? 'agenda' : asked
     const leaving = currentTab.current
     if (leaving === next) return
     scrollTops.current[leaving] = scrollers.current[leaving]?.scrollTop ?? 0
@@ -305,17 +275,6 @@ export function App() {
     }
   }
 
-  /** Lleva la vista a una fila recién añadida (ya pintada) y la deja a la vista. */
-  const revealTask = (id: string) => {
-    let tries = 0
-    const look = () => {
-      const node = document.querySelector(`[data-flip="${CSS.escape(id)}"]`)
-      if (node) return node.scrollIntoView({ block: 'center', behavior: 'smooth' })
-      if ((tries += 1) < 20) requestAnimationFrame(look)
-    }
-    requestAnimationFrame(look)
-  }
-
   const openTask = useCallback((id: string | null) => {
     setFromNotification(false)
     setTaskId(id)
@@ -331,10 +290,11 @@ export function App() {
     return () => window.removeEventListener(OPEN_TASK_EVENT, onOpen)
   }, [openTask])
 
-  const openRoutine = useCallback((id: string) => {
-    setRoutineLoaded(true)
+  const openRoutine = useCallback((id: string | null) => {
+    if (id !== null) setRoutineLoaded(true)
     setRoutineId(id)
   }, [])
+  const { addRoutine, makeRoutine } = useAddRoutines({ openTask, openRoutine })
 
   const rowActions = useMemo<RowActions>(
     () => ({
@@ -349,14 +309,21 @@ export function App() {
     [actions, openTask, openRoutine],
   )
 
-  /** Los enlaces de fuera (widget, acceso rápido, avisos) no deben caer detrás de un panel abierto. */
+  const { note, close: closeNote, back: leaveNote } = useOpenNote(() => {
+    closeSheets()
+    // En un ordenador la nota se abre al lado de su lista.
+    if (desktop) go('notes')
+  })
+
+  /** Los enlaces de fuera (widget, acceso rápido, avisos) no deben caer detrás de un panel o una nota abiertos. */
   const closeSheets = useCallback(() => {
     setTaskId(null)
     setSectionId(null)
     setRoutineId(null)
     setPlaceId(null)
     setBasketOpen(false)
-  }, [])
+    closeNote()
+  }, [closeNote])
 
   const openBasket = useCallback(() => {
     setBasketUsed(true)
@@ -389,7 +356,7 @@ export function App() {
       closeSheets()
       setPlaceId(id)
     },
-    onOpenBasket: showBasket,
+    onOpenBasket: openBasketTab,
     onOpenRoutine: () => {
       closeSheets()
       go('inbox')
@@ -402,53 +369,12 @@ export function App() {
     paused: welcome !== null,
   })
 
-  /** Al llegar al tope, se dice en vez de fingir que se ha creado. */
-  const roomForRoutine = () => {
-    if (state.routines.length < MAX_ROUTINES) return true
-    toast({ message: copy.routineLimit(MAX_ROUTINES) })
-    return false
-  }
-
-  /** `false` si no cabe (ya lo ha dicho un aviso): la barra conserva lo escrito. */
-  const addRoutine = (draft: RoutineDraft): boolean => {
-    if (!roomForRoutine()) return false
-    const id = createId()
-    const emoji = suggestEmoji(draft.title)
-    dispatch({ type: 'routine/add', id, title: draft.title, days: draft.days, time: draft.time, emoji })
-    haptic('success')
-    // Siempre Deshacer: si se leyó mal ("los lunes" por "el lunes"), la vuelta atrás está aquí mismo.
-    toast({
-      message: copy.routine(`${emoji ? `${emoji} ` : ''}${draft.title} · ${draft.label}`),
-      actionLabel: copy.undo,
-      onAction: () => dispatch({ type: 'routine/remove', id }),
-    })
-    return true
-  }
-
-  /**
-   * Del panel de una tarea: pasa a ser una rutina (con su hora) y se abre para ajustarla. Una tarea de un
-   * martes se repite los martes; sin día, cada día.
-   */
-  const makeRoutine = (task: Task) => {
-    if (!roomForRoutine()) return
-    const id = createId()
-    const days = task.date ? [isoWeekday(task.date)] : [...ALL_DAYS]
-    dispatch({ type: 'routine/add', id, title: task.title, days, time: task.time, emoji: suggestEmoji(task.title) })
-    dispatch({ type: 'task/remove', id: task.id })
-    haptic('success')
-    openTask(null)
-    openRoutine(id)
-    toast({
-      message: `${copy.routine(task.title)} · ${daysLabel(days).toLowerCase()}`,
-      actionLabel: copy.undo,
-      onAction: () => {
-        // El panel abierto es el de la rutina que se va: se cierra y vuelve el de la tarea.
-        setRoutineId(null)
-        dispatch({ type: 'routine/remove', id })
-        dispatch({ type: 'task/restore', task })
-        openTask(task.id)
-      },
-    })
+  const view = { tab, day, today, desktop }
+  /** Lleva a donde está la tarea: su día (hoy, si es un plazo en marcha) o la Bandeja. */
+  const see = (task: Pick<Task, 'date' | 'until'>) => {
+    const target = dayToSee(task, today)
+    if (target) setDay(target)
+    go(target ? 'agenda' : 'inbox')
   }
 
   /**
@@ -461,20 +387,19 @@ export function App() {
     if (section?.collapsed) dispatch({ type: 'section/toggle', id: section.id })
     const added = addTasks([draft])
     const [id] = added.tasks
-    const here = tab === 'agenda' ? draft.date === day : draft.date === null
-    if (here) {
+    const { date } = draft
+    const placed = { date, until: draft.until ?? null }
+    if (isInView(placed, view)) {
       if (section && draft.time) toast({ message: `${draft.title} → ${copy.schedule} · ${shortTime(draft.time)}` })
       return
     }
-    const { date } = draft
     toast({
       message: `${draft.title} → ${date ? (draft.until ? periodLabel(date, draft.until, today) : capitalize(relativeLabel(date, today))) : copy.inbox}`,
       actionLabel: copy.view,
       onAction: () => {
         stopComposing()
-        if (date) setDay(date)
-        go(date ? 'agenda' : 'inbox')
-        if (id) revealTask(id)
+        see(placed)
+        if (id) revealRow(id)
       },
     })
   }
@@ -484,7 +409,8 @@ export function App() {
    * día, la Bandeja), se dice adónde ha ido y se ofrece ir; si al quitarle el día perdió la sección, también.
    */
   const relocated = (task: Task, from: TaskOrigin) => {
-    const here = tab === 'agenda' ? task.date === day : tab === 'inbox' ? task.date === null : true
+    // Desde un lugar, una nota o los ajustes no se está mirando ninguna lista de tareas.
+    const here = !WRITING.has(tab) || isInView(task, view)
     const lostSection = task.date === null && from.sectionId !== null
     if (here && !lostSection) return
     const where = task.date ? (task.until ? periodLabel(task.date, task.until, today) : capitalize(relativeLabel(task.date, today))) : copy.inbox
@@ -497,24 +423,10 @@ export function App() {
       message,
       actionLabel: copy.view,
       onAction: () => {
-        if (task.date) setDay(task.date)
-        go(task.date ? 'agenda' : 'inbox')
-        revealTask(task.id)
+        see(task)
+        revealRow(task.id)
       },
     })
-  }
-
-  /** El modo "Aa" se explica solo la primera vez: nadie deduce del icono que el número se arrastra. */
-  const toggleSizing = () => {
-    setSizing((on) => !on)
-    if (sizing) return
-    try {
-      if (localStorage.getItem(SIZING_HINT_KEY)) return
-      localStorage.setItem(SIZING_HINT_KEY, '1')
-    } catch {
-      return
-    }
-    toast({ message: copy.sizingHint })
   }
 
   /**
@@ -595,6 +507,17 @@ export function App() {
       closeSheets()
       go('inbox')
     },
+    onNote: (id) => {
+      go('notes')
+      // La del widget puede haberse borrado en otro dispositivo: entonces, la lista.
+      if (!id) openNote()
+      else if (state.notes.some((note) => note.id === id)) openNote({ id })
+      else closeSheets()
+    },
+    onNotes: () => {
+      closeSheets()
+      go('notes')
+    },
   })
 
   const hasOverdue = useMemo(() => state.tasks.some((task) => isOverdue(task, today)), [state.tasks, today])
@@ -602,28 +525,23 @@ export function App() {
   // Lo de la barra de escribir va con la pestaña que se ve, no con la que se acaba de tocar.
   const writing = WRITING.has(shownTab)
   const inAgenda = shownTab === 'agenda'
+  const inNotes = shownTab === 'notes'
   const board = desktop && writing
+  // Con una nota abierta encima, lo de debajo no se toca ni se lee.
+  const covered = note !== null && !desktop
 
-  // En el escritorio la Bandeja se ve junto a la Agenda desde el principio.
-  useEffect(() => {
-    if (desktop) setVisited((current) => (current.has('inbox') ? current : new Set([...current, 'inbox'])))
-  }, [desktop])
-
-  // Atajos del escritorio: N o / escriben una tarea nueva.
+  // En el escritorio la Bandeja se ve junto a la Agenda desde el principio, y no es una pestaña aparte.
   useEffect(() => {
     if (!desktop) return
-    const onKey = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || isTypingTarget(event.target)) return
-      if (document.querySelector('.sheet.is-open, .basket.is-open')) return
-      if (event.key === 'n' || event.key === 'N' || event.key === '/') {
-        event.preventDefault()
-        if (!WRITING.has(currentTab.current)) go('agenda')
-        setFocusRequest((count) => count + 1)
-      }
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    setVisited((current) => (current.has('inbox') ? current : new Set([...current, 'inbox'])))
+    if (currentTab.current === 'inbox') go('agenda')
   }, [desktop, go])
+
+  useDesktopKeys(desktop, () => {
+    if (currentTab.current === 'notes') return openNote({ folderId: newNoteFolder() })
+    if (!WRITING.has(currentTab.current)) go('agenda')
+    setFocusRequest((count) => count + 1)
+  })
   // Adónde puede ir lo escrito: primero donde se está mirando, después los sitios de siempre.
   const section = inAgenda && composeSection ? state.sections.find((item) => item.id === composeSection) : undefined
   const targets = useMemo(
@@ -646,26 +564,7 @@ export function App() {
   const onComposerReset = useCallback(() => setComposeSection(null), [])
   useEffect(() => setComposeSection(null), [day, tab])
 
-  // Lo que flota al pie publica su alto real: el final de la lista y el toast se colocan encima de
-  // la barra de escribir (que crece con las píldoras) y de las pestañas (que se van al escribir).
-  const dock = useRef<HTMLDivElement | null>(null)
-  useEffect(() => {
-    const root = document.documentElement.style
-    const node = dock.current
-    if (!node) {
-      root.setProperty('--dock-h', '0px')
-      return
-    }
-    const observer = new ResizeObserver(() => root.setProperty('--dock-h', `${node.offsetHeight}px`))
-    observer.observe(node)
-    return () => {
-      observer.disconnect()
-      root.setProperty('--dock-h', '0px')
-    }
-  }, [writing])
-  useEffect(() => {
-    document.documentElement.style.setProperty('--tabs-h', typing || (writing && composing) ? '0px' : 'var(--nav-h)')
-  }, [typing, writing, composing])
+  const dock = useDock(writing ? 'composer' : inNotes ? 'notes' : '', typing || (writing && composing))
 
   const pane = (id: TabId, content: ReactNode) =>
     visited.has(id) && (
@@ -691,7 +590,7 @@ export function App() {
         data-welcome={welcome !== null ? '' : undefined}
         data-screen={writing && composing ? 'composer' : shownTab}
         className={`app ${typing ? 'is-typing' : ''} ${sizing ? 'is-sizing' : ''} ${switched ? 'has-switched' : ''} ${
-          writing ? 'has-composer' : ''
+          writing ? 'has-composer' : inNotes && !desktop ? 'has-fab' : ''
         } ${writing && composing ? 'is-composing' : ''} ${basketOpen ? 'has-basket' : ''} ${desktop ? 'is-desktop' : ''} ${board ? 'is-board' : ''}`}
       >
         {desktop && (
@@ -704,39 +603,18 @@ export function App() {
             }}
           />
         )}
-        {writing && !desktop && (
-          <button
-            type="button"
-            className="app__basket"
-            aria-label={copy.basket(basketCount)}
-            aria-haspopup="dialog"
-            aria-expanded={basketOpen}
-            onClick={() => {
-              haptic('selection')
-              openBasket()
-            }}
-          >
-            <IconBasket size={21} />
-            {basketCount > 0 && (
-              <span className="app__basket-count" aria-hidden="true">
-                {basketCount > 99 ? '99+' : basketCount}
-              </span>
-            )}
-          </button>
-        )}
         {writing && (
-          <button
-            type="button"
-            className="app__sizing"
-            aria-label={copy.sizing}
-            aria-pressed={sizing}
-            onClick={toggleSizing}
-          >
-            <IconTextSize size={21} />
-          </button>
+          <HeaderButtons
+            basketCount={desktop ? null : basketCount}
+            basketOpen={basketOpen}
+            onBasket={openBasket}
+            sizing={sizing}
+            onSizing={setSizing}
+            covered={covered}
+          />
         )}
 
-        <main className="app__views">
+        <main className="app__views" inert={covered}>
           <SizingContext.Provider value={sizing}>
             {pane('inbox', <InboxView today={today} routineDay={routineToday} />)}
             {pane(
@@ -751,6 +629,7 @@ export function App() {
                 onAddToSection={addToSection}
               />,
             )}
+            {pane('notes', <NotesView today={today} openId={note?.id ?? null} desktop={desktop} />)}
             {pane('places', <PlacesView />)}
             {pane(
               'settings',
@@ -777,7 +656,14 @@ export function App() {
           <button type="button" className="app__veil" tabIndex={-1} aria-label={copy.stopWriting} aria-hidden={!composing} onClick={stopComposing} />
         </main>
 
-        <div className="app__bar">
+        <div className="app__bar" inert={covered}>
+          {inNotes && !desktop && (
+            <div className="app__dock is-fab" ref={dock}>
+              <Suspense fallback={null}>
+                <NotesDock />
+              </Suspense>
+            </div>
+          )}
           {writing && (
             <div className="app__dock" ref={dock}>
               <Composer
@@ -802,6 +688,12 @@ export function App() {
           <TabBar tab={tab} overdue={hasOverdue} onChange={go} onReselect={reselect} />
         </div>
 
+        {(notesReady || note !== null || visited.has('notes')) && (!desktop || inNotes) && (
+          <Suspense fallback={null}>
+            <NoteStage open={note} inline={desktop} fromNotes={inNotes} onClose={leaveNote} />
+          </Suspense>
+        )}
+
         <Suspense fallback={null}>
           <TaskSheet
             taskId={taskId}
@@ -816,13 +708,13 @@ export function App() {
         </Suspense>
         {(isNative || import.meta.env.DEV) && (
           <Suspense fallback={null}>
-            <UpdatePrompt paused={welcome !== null || suggesting || composing || taskId !== null || routineId !== null || sectionId !== null || basketOpen} />
+            <UpdatePrompt paused={welcome !== null || suggesting || composing || taskId !== null || routineId !== null || sectionId !== null || basketOpen || note !== null} />
           </Suspense>
         )}
         {API_URL && (
           <Suspense fallback={null}>
             <StatsRunner apiBase={API_URL} paused={suggesting} />
-            <StatsPrompt paused={welcome !== null || suggesting || composing || taskId !== null || routineId !== null || sectionId !== null || basketOpen} />
+            <StatsPrompt paused={welcome !== null || suggesting || composing || taskId !== null || routineId !== null || sectionId !== null || basketOpen || note !== null} />
           </Suspense>
         )}
         {/* También con el ajuste quitado: así borra lo que había añadido. */}
@@ -833,7 +725,7 @@ export function App() {
         )}
         {isNative && (
           <Suspense fallback={null}>
-            <PlaceTasksSheet placeId={placeId} onOpenTask={openTask} onOpenBasket={showBasket} onClose={() => setPlaceId(null)} />
+            <PlaceTasksSheet placeId={placeId} onOpenTask={openTask} onOpenBasket={openBasketTab} onClose={() => setPlaceId(null)} />
             <NativeWidget today={today} />
             <NativeInbox />
           </Suspense>

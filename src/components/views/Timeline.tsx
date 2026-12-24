@@ -5,7 +5,7 @@ import type { CalendarEvent } from '../../lib/calendar'
 import { eventSpan } from '../../lib/calendar'
 import { spanLabel } from '../../lib/duration'
 import { importanceScale } from '../../lib/importance'
-import { asOf, periodTag } from '../../lib/period'
+import { periodTag } from '../../lib/period'
 import { placeTriggerOf } from '../../lib/places'
 import { nextReminderAt } from '../../lib/reminders'
 import { daysLabel } from '../../lib/routines'
@@ -19,8 +19,9 @@ import { eventDragId, timelineDropId } from '../dnd/ids'
 import { useCurrentDay } from '../../hooks/useToday'
 import { useSizing } from '../importance/sizing'
 import { SwipeRow } from '../task/SwipeRow'
+import { useHasNote } from '../task/notedTasks'
 import { useRowActions } from '../task/rowActions'
-import { IconBell, IconCheck, IconPlace, IconRepeat } from '../ui/Icons'
+import { IconBell, IconCheck, IconNote, IconPlace, IconRepeat } from '../ui/Icons'
 import './agenda.css'
 import './slot.css'
 
@@ -294,8 +295,9 @@ const TimelineTask = memo(function TimelineTask({ task, start, live, section, ov
   const duration = task.duration ?? 0
   const scale = task.done ? 0 : importanceScale(sizingTo ?? task.importance)
   const today = useCurrentDay()
-  const reminding = nextReminderAt(asOf(task, today), Date.now()) !== null
+  const reminding = nextReminderAt(task, Date.now()) !== null
   const placed = task.done ? null : placeTriggerOf(task)
+  const noted = useHasNote(task.id)
   const period = periodTag(task, today)
   const span = task.time && task.duration ? spanLabel(task.time, task.duration) : parallel ? clockOf(start) : null
   const meta = [period?.label, span, section].filter(Boolean).join(' · ')
@@ -333,10 +335,11 @@ const TimelineTask = memo(function TimelineTask({ task, start, live, section, ov
           <span className="tl__title">
             <span className="row__text">{task.title}</span>
           </span>
-          {(meta || reminding || placed) && (
+          {(meta || reminding || placed || noted) && (
             <span className="tl__meta">
               {reminding && <IconBell size={11} strokeWidth={2} />}
               {placed && <IconPlace on={placed} size={11} strokeWidth={2} />}
+              {noted && <IconNote size={11} strokeWidth={2} />}
               {meta}
             </span>
           )}

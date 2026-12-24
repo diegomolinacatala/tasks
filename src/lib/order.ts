@@ -5,6 +5,9 @@ import { cleanUntil } from './period'
  * El campo `order` es relativo a un "scope":
  *  - tareas con fecha  -> un scope por (día, sección): se ordenan dentro de su bloque
  *  - tareas sin fecha  -> un único scope `backlog`: lista plana
+ *
+ * Los puestos van de 0 en adelante. Uno negativo es de lo que sale arriba con lo que los plazos traen a hoy
+ * (`tasksOn`): un plazo, o algo del propio día que se ha dejado por encima de uno (`commitColumns`).
  */
 export const BACKLOG_SCOPE = 'backlog'
 
@@ -41,37 +44,103 @@ export function nextOrder(tasks: readonly Task[], scope: string): number {
 }
 
 /**
+ * El puesto de cada tarea de una lista ya ordenada: 0, 1, 2… Los negativos se conservan (contados desde 0,
+ * bajarían de donde se dejaron), salvo lo justo para que nada repita puesto.
+ */
+function ranksOf(sequence: readonly Task[]): Map<string, number> {
+  const ranks = new Map<string, number>()
+  const above = sequence.reduce((count, task, index) => (task.order < 0 ? index + 1 : count), 0)
+  let next = 0
+  for (const task of sequence.slice(0, above).reverse()) {
+    next = Math.min(task.order, next - 1)
+    ranks.set(task.id, next)
+  }
+  sequence.slice(above).forEach((task, index) => ranks.set(task.id, index))
+  return ranks
+}
+
+/**
  * Reescribe `order` dentro de un scope según `orderedIds`.
  * Las tareas del scope no mencionadas conservan su orden relativo, al final.
  */
 export function applyOrder(tasks: readonly Task[], scope: string, orderedIds: readonly string[]): Task[] {
-  const rank = new Map(orderedIds.map((id, index) => [id, index]))
-  inScope(tasks, scope)
-    .filter((task) => !rank.has(task.id))
-    .forEach((task, index) => rank.set(task.id, orderedIds.length + index))
+  const members = new Map(inScope(tasks, scope).map((task) => [task.id, task]))
+  const named = orderedIds.flatMap((id) => members.get(id) ?? [])
+  const mentioned = new Set(orderedIds)
+  const ranks = ranksOf([...named, ...[...members.values()].filter((task) => !mentioned.has(task.id))])
 
   return tasks.map((task) => {
-    if (scopeOf(task) !== scope) return task
-    const order = rank.get(task.id)
+    const order = ranks.get(task.id)
     return order === undefined || order === task.order ? task : { ...task, order }
   })
 }
 
+/** Una columna de un día: adónde van las tareas que contiene, de arriba abajo. */
+export interface Column {
+  date: IsoDate | null
+  sectionId: string | null
+  ids: string[]
+}
+
+/**
+ * Cuántas filas de una columna van arriba con lo que traen los plazos: hasta la última que no es del propio
+ * día. Lo hecho se ve aparte, debajo: un plazo hecho solo cuenta si tiene por encima algo hecho de ese día.
+ */
+function rowsAbove(rows: readonly Task[], date: IsoDate | null): number {
+  let count = 0
+  let hasDoneOfDay = false
+  rows.forEach((task, index) => {
+    if (task.date === date) hasDoneOfDay = hasDoneOfDay || task.done
+    else if (!task.done || hasDoneOfDay) count = index + 1
+  })
+  return count
+}
+
+/**
+ * Deja las columnas de un día como quedaron al soltar `moved`: solo esa tarea pasa al día y a la sección de su
+ * columna; las demás cambian, como mucho, de puesto (lo que un plazo ha traído conserva su día). Sin `moved`,
+ * todas pasan a su columna. Si nada cambia, devuelve la misma lista.
+ */
+export function commitColumns(tasks: readonly Task[], columns: readonly Column[], moved?: string): Task[] {
+  const byId = new Map(tasks.map((task) => [task.id, task]))
+  const placed = new Map<string, Task>()
+  for (const { date, sectionId, ids } of columns) {
+    const rows = ids.flatMap((id): Task[] => {
+      const task = byId.get(id)
+      if (!task) return []
+      const stays = moved !== undefined && id !== moved
+      return [stays ? task : { ...task, date, sectionId: date ? sectionId : null, until: cleanUntil(date, task.until) }]
+    })
+    const above = rowsAbove(rows, date)
+    rows.forEach((task, index) => placed.set(task.id, { ...task, order: index - above }))
+  }
+
+  let changed = false
+  const next = tasks.map((task) => {
+    const row = placed.get(task.id)
+    if (!row || (row.date === task.date && row.sectionId === task.sectionId && row.order === task.order)) return task
+    changed = true
+    return row
+  })
+  return changed ? next : (tasks as Task[])
+}
+
 /**
  * Mueve una tarea a otro día/sección (o dentro del mismo) insertándola en `index`. Su plazo sigue si
- * acaba después del día nuevo; llevarla más allá lo quita: pasa a ser de ese día.
+ * acaba después del día nuevo; llevarla más allá lo quita: pasa a ser de ese día. El puesto que traía era de
+ * otra lista: `order` solo llega al deshacer (ver `Placement`).
  */
 export function moveTask(
   tasks: readonly Task[],
   id: string,
-  target: { date: IsoDate | null; sectionId: string | null; until?: IsoDate | null },
+  target: { date: IsoDate | null; sectionId: string | null; until?: IsoDate | null; order?: number },
   index = Number.POSITIVE_INFINITY,
 ): Task[] {
   const current = tasks.find((task) => task.id === id)
   if (!current) return tasks as Task[]
 
   const until = cleanUntil(target.date, target.until === undefined ? current.until : target.until)
-  const moved: Task = { ...current, date: target.date, until, sectionId: target.sectionId }
+  const moved: Task = { ...current, date: target.date, until, sectionId: target.sectionId, order: target.order ?? 0 }
   const fromScope = scopeOf(current)
   const toScope = scopeOf(moved)
 
@@ -95,6 +164,8 @@ export interface Placement {
   until?: IsoDate | null
   sectionId: string | null
   index: number
+  /** Su `order` si era negativo: con el puesto no basta para devolverla entre lo que traen los plazos. */
+  order?: number
 }
 
 /**
@@ -107,7 +178,8 @@ export function placementsOf(tasks: readonly Task[], ids: readonly string[]): Pl
       const task = tasks.find((item) => item.id === id)
       if (!task) return []
       const index = inScope(tasks, scopeOf(task)).findIndex((item) => item.id === id)
-      return [{ id, date: task.date, until: task.until, sectionId: task.sectionId, index }]
+      const place = { id, date: task.date, until: task.until, sectionId: task.sectionId, index }
+      return [task.order < 0 ? { ...place, order: task.order } : place]
     })
     .sort((a, b) => a.index - b.index)
 }
@@ -115,7 +187,7 @@ export function placementsOf(tasks: readonly Task[], ids: readonly string[]): Pl
 /** Coloca las tareas en orden, una detrás de otra. Sin fecha no hay sección. */
 export function applyPlacements(tasks: readonly Task[], placements: readonly Placement[]): Task[] {
   return placements.reduce<Task[]>(
-    (acc, { id, date, until, sectionId, index }) => moveTask(acc, id, { date, until, sectionId: date ? sectionId : null }, index),
+    (acc, { id, date, until, sectionId, index, order }) => moveTask(acc, id, { date, until, sectionId: date ? sectionId : null, order }, index),
     tasks as Task[],
   )
 }

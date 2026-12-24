@@ -7,7 +7,8 @@ const KEY = ID_PATTERN
 const BASE64URL = /^[A-Za-z0-9_-]+$/
 const SECRET = /^[A-Za-z0-9_-]{20,100}$/
 
-export const MAX_VALUE_CHARS = 16 * 1024
+/** Un registro cifrado: una nota larga entera. Con su envoltorio cabe de sobra en un mensaje de socket (1 MB). */
+export const MAX_VALUE_CHARS = 512 * 1024
 export const MAX_PUTS = 500
 export const MAX_NAME_CHARS = 400
 export const MIN_INVITE_TTL_S = 60

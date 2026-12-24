@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import type { Dispatch, ReactNode } from 'react'
 import { captureLayout, changesLayout, playLayout } from '../lib/flip'
-import { createPersister, loadState } from '../lib/persistence'
+import { createPersister } from '../lib/persistence'
+import type { Persister } from '../lib/persistence'
 import { setCollecting, trackAction } from '../lib/stats/bus'
 import { isCounting } from '../lib/stats/settings'
 import type { AppState } from '../types'
@@ -11,6 +12,7 @@ import { emptyState, reducer } from './reducer'
 const StateContext = createContext<AppState | null>(null)
 const DispatchContext = createContext<Dispatch<Action> | null>(null)
 const FirstRunContext = createContext(false)
+const PersisterContext = createContext<Persister | null>(null)
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, rawDispatch] = useReducer(reducer, null, emptyState)
@@ -33,7 +35,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false
-    void loadState().then((loaded) => {
+    void persister.load().then((loaded) => {
       if (cancelled) return
       // Las estadísticas se deciden aquí, sin esperar a su trozo: si este dispositivo no eligió contar, lo que
       // esperaba en la cola se tira ya (y no llegaría al recolector si se aceptan más tarde en esta sesión).
@@ -70,7 +72,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   return (
     <StateContext.Provider value={value}>
       <DispatchContext.Provider value={dispatch}>
-        <FirstRunContext.Provider value={firstRun}>{children}</FirstRunContext.Provider>
+        <PersisterContext.Provider value={persister}>
+          <FirstRunContext.Provider value={firstRun}>{children}</FirstRunContext.Provider>
+        </PersisterContext.Provider>
       </DispatchContext.Provider>
     </StateContext.Provider>
   )
@@ -78,6 +82,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
 /** No había nada guardado al arrancar: instalación nueva, toca la bienvenida. */
 export const useFirstRun = (): boolean => useContext(FirstRunContext)
+
+/** El guardado, para lo que se escribe con el estado o no puede esperar a la siguiente escritura. */
+export function usePersister(): Persister {
+  const persister = useContext(PersisterContext)
+  if (!persister) throw new Error('usePersister debe usarse dentro de <StoreProvider>')
+  return persister
+}
 
 export function useAppState(): AppState {
   const state = useContext(StateContext)

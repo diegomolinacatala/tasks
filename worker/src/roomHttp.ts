@@ -2,21 +2,12 @@ import { bearerToken } from './auth'
 import { HttpError, empty, errorResponse, json, readJson, unwrap } from './http'
 import type { RoomCore } from './roomCore'
 import type { Member } from './roomStore'
-import {
-  MAX_PUTS,
-  MAX_VALUE_CHARS,
-  parseCreate,
-  parseInvite,
-  parseJoin,
-  parsePuts,
-  parseSince,
-} from './roomInput'
+import { parseCreate, parseInvite, parseJoin, parsePuts, parseSince } from './roomInput'
 
 /** Lo que entiende el Durable Object de una sala. `POST /v1/rooms/:room` (crearla) solo lo usa el Worker. */
 export const ROOM_ROUTE = /^\/v1\/rooms\/([A-Za-z0-9_-]{22})(?:\/(invites|join|members|sync|socket)(?:\/([A-Za-z0-9_-]{1,32}))?)?$/
 export const MAX_SMALL_BODY_BYTES = 4096
-/** 500 registros de 16 KB con su envoltorio. */
-export const MAX_SYNC_BODY_BYTES = MAX_PUTS * (MAX_VALUE_CHARS + 64) + MAX_SMALL_BODY_BYTES
+export const MAX_SYNC_BODY_BYTES = 8 * 1024 * 1024
 
 export interface RoomOutcome {
   response: Response

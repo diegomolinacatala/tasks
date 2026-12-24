@@ -87,7 +87,13 @@ export async function launch({ port = 9333 } = {}) {
     ws.close()
     child.kill()
     // Edge tarda un poco en soltar el perfil.
-    setTimeout(() => rmSync(profile, { recursive: true, force: true }), 800).unref()
+    setTimeout(() => {
+      try {
+        rmSync(profile, { recursive: true, force: true })
+      } catch {
+        // Aún lo tiene cogido: se queda en la carpeta temporal del sistema.
+      }
+    }, 800).unref()
   }
 
   await send('Page.enable')

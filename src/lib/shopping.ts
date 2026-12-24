@@ -1,6 +1,7 @@
 import type { ShoppingItem, ShoppingMemory, ShoppingState } from '../types'
+import { oneLine } from './clip'
 import { fold } from './normalize'
-import { compareNames } from './order'
+import { compareNames, compareText } from './order'
 import { capitalize } from './title'
 
 /**
@@ -21,12 +22,11 @@ const MAX_QTY_CHARS = 12
 /** Nombre comparable: sin tildes, mayúsculas ni espacios de más. */
 export const shoppingKey = (name: string): string => fold(name).replace(/\s+/g, ' ').trim()
 
-export const cleanShoppingName = (name: string): string => capitalize(name.replace(/\s+/g, ' ').trim().slice(0, MAX_SHOPPING_NAME))
+export const cleanShoppingName = (name: string): string => capitalize(oneLine(name, MAX_SHOPPING_NAME))
 /** Cantidad saneada desde datos externos. */
 export const cleanQty = (raw: unknown): string | null => {
   if (typeof raw !== 'string') return null
-  const qty = raw.replace(/\s+/g, ' ').trim().slice(0, MAX_QTY_CHARS)
-  return qty || null
+  return oneLine(raw, MAX_QTY_CHARS) || null
 }
 
 export const emptyShopping = (): ShoppingState => ({ items: [], history: [], placeId: null })
@@ -58,8 +58,30 @@ export function normalizeMemory(raw: unknown): ShoppingMemory | null {
   return { name, count, at }
 }
 
+/** Lo pendiente que cabe en una cesta aunque llegue de otros: aquí solo se llega a mala idea. */
+const MAX_PENDING_ITEMS = 1000
+
+/**
+ * Lo que se queda de una cesta demasiado llena: todo lo pendiente y lo último comprado, en su orden. Lo comprado se
+ * amontona sin que nadie lo vacíe, y cortar por el principio se llevaba lo recién añadido.
+ */
+export function capItems(items: readonly ShoppingItem[]): ShoppingItem[] {
+  if (items.length <= MAX_SHOPPING_ITEMS) return [...items]
+  const { pending, bought } = sortedItems(items)
+  const kept = new Set([...pending.slice(0, MAX_PENDING_ITEMS), ...bought.slice(0, MAX_SHOPPING_ITEMS)])
+  return items.filter((item) => kept.has(item))
+}
+
+/** Lo que se recuerda de otras compras sin pasar del tope: cae lo menos comprado y más viejo, como en `remember`. */
+export function capHistory(history: readonly ShoppingMemory[]): ShoppingMemory[] {
+  if (history.length <= MAX_SHOPPING_MEMORY) return [...history]
+  const ranked = [...history].sort((a, b) => b.count - a.count || b.at - a.at || compareText(shoppingKey(a.name), shoppingKey(b.name)))
+  const kept = new Set(ranked.slice(0, MAX_SHOPPING_MEMORY))
+  return history.filter((memory) => kept.has(memory))
+}
+
 /** La cesta saneada desde datos externos (copia, almacenamiento); las copias de antes no la traen. */
-export function normalizeShopping(raw: unknown, placeIds: ReadonlySet<string> = new Set()): ShoppingState {
+export function normalizeShopping(raw: unknown, placeIds: Pick<ReadonlySet<string>, 'has'> = new Set()): ShoppingState {
   if (!isObject(raw)) return emptyShopping()
   const seen = new Set<string>()
   const items = (Array.isArray(raw.items) ? raw.items : [])
@@ -69,7 +91,6 @@ export function normalizeShopping(raw: unknown, placeIds: ReadonlySet<string> = 
       seen.add(item.id)
       return true
     })
-    .slice(0, MAX_SHOPPING_ITEMS)
   const names = new Set<string>()
   const history = (Array.isArray(raw.history) ? raw.history : [])
     .map(normalizeMemory)
@@ -79,9 +100,8 @@ export function normalizeShopping(raw: unknown, placeIds: ReadonlySet<string> = 
       names.add(key)
       return true
     })
-    .slice(0, MAX_SHOPPING_MEMORY)
   const placeId = typeof raw.placeId === 'string' && placeIds.has(raw.placeId) ? raw.placeId : null
-  return { items, history, placeId }
+  return { items: capItems(items), history: capHistory(history), placeId }
 }
 
 /** Cuántas cosas quedan por comprar (la cifra del icono). */

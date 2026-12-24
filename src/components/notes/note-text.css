@@ -1,0 +1,234 @@
+/* ── El texto de una nota ──────────────────────────────────────────────────────────────────────
+   Una línea es un bloque suelto (`lib/notes/editor/schema.ts`): su tipo va en `data-kind` y su sangría en `--indent`. */
+
+.note-text {
+  --gutter: 30px;
+  --step: 24px;
+
+  flex: 1 0 auto;
+  padding: 4px 20px 45vh;
+  outline: none;
+  color: var(--text);
+  caret-color: var(--accent);
+  font-size: 17px;
+  line-height: 1.45;
+  letter-spacing: -0.005em;
+  white-space: pre-wrap;
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  -webkit-user-modify: read-write;
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
+/* El marco del foco no: el cursor ya dice dónde se escribe */
+.note-text:focus-visible {
+  outline: none;
+}
+
+.note-text ::selection {
+  background: color-mix(in srgb, var(--accent) 26%, transparent);
+}
+
+.note-text .note-line {
+  position: relative;
+  margin: 0 0 0 calc(var(--indent, 0) * var(--step));
+  padding: 3px 0;
+}
+
+.note-text .note-line[data-kind='title'] {
+  padding: 4px 0 8px;
+  font-family: var(--font-serif);
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+}
+
+.note-text .note-line[data-kind='heading'] {
+  padding: 14px 0 4px;
+  font-family: var(--font-serif);
+  font-size: 22px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.note-text .note-line[data-kind='subheading'] {
+  padding: 10px 0 2px;
+  font-family: var(--font);
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.note-text .note-line[data-kind='mono'] {
+  padding: 2px 0;
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 15px;
+  letter-spacing: 0;
+}
+
+/* Una cita: el filete de oro de la casa y cursiva de libro */
+.note-text .note-line[data-kind='quote'] {
+  padding: 3px 0 3px 16px;
+  font-family: var(--font-serif);
+  font-style: italic;
+  color: var(--text-2);
+  box-shadow: inset 2px 0 0 var(--gold);
+}
+
+/* ── Listas ───────────────────────────────────────────────────────────────────────────────── */
+
+.note-text .note-line[data-kind='bullet'],
+.note-text .note-line[data-kind='dash'],
+.note-text .note-line[data-kind='number'],
+.note-text .note-line[data-kind='check'] {
+  padding-left: var(--gutter);
+}
+
+.note-text .note-line[data-kind='bullet']::before,
+.note-text .note-line[data-kind='dash']::before,
+.note-text .note-line[data-kind='number']::before {
+  position: absolute;
+  left: 0;
+  width: calc(var(--gutter) - 9px);
+  color: var(--accent);
+  text-align: right;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.note-text .note-line[data-kind='bullet']::before {
+  content: '•';
+}
+
+.note-text .note-line[data-kind='dash']::before {
+  content: '–';
+}
+
+.note-text .note-line[data-kind='number']::before {
+  content: attr(data-number);
+  font-variant-numeric: tabular-nums;
+}
+
+/* La casilla: el mismo círculo que una tarea, con toda la altura de la línea y 44 px de ancho para el dedo */
+.note-check {
+  position: absolute;
+  top: 0;
+  left: -14px;
+  width: 44px;
+  height: calc(1.45em + 6px);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.note-check__ring {
+  position: absolute;
+  top: 5px;
+  left: 14px;
+  width: 21px;
+  height: 21px;
+  border: 1.5px solid var(--line-2);
+  border-radius: var(--r-full);
+  transition: border-color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+}
+
+.note-check__ring::before {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  background: var(--accent);
+  transform: scale(0);
+  transition: transform var(--dur-2) var(--ease-in);
+}
+
+/* La marca */
+.note-check__ring::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--on-primary);
+  clip-path: polygon(calc(50% - 5px) 50%, calc(50% - 6.2px) calc(50% + 1.3px), calc(50% - 1.8px) calc(50% + 5.4px), calc(50% + 5.8px) calc(50% - 3.4px), calc(50% + 4.5px) calc(50% - 4.6px), calc(50% - 1.9px) calc(50% + 2.8px));
+  opacity: 0;
+  transition: opacity var(--dur-1) var(--ease);
+}
+
+.note-check:active .note-check__ring {
+  transform: scale(0.86);
+}
+
+.note-line[data-checked] .note-check__ring {
+  border-color: var(--accent);
+}
+
+.note-line[data-checked] .note-check__ring::before {
+  transform: scale(1);
+  transition: transform var(--dur-3) var(--ease-pop);
+}
+
+.note-line[data-checked] .note-check__ring::after {
+  opacity: 1;
+}
+
+.note-check__text {
+  margin: 0;
+  transition: color var(--dur-2) var(--ease);
+}
+
+.note-line[data-checked] .note-check__text {
+  color: var(--text-3);
+}
+
+/* ── Dentro de la línea ───────────────────────────────────────────────────────────────────── */
+
+.note-text strong {
+  font-weight: 650;
+}
+
+.note-text a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-decoration-color: var(--accent-line);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.note-text mark {
+  padding: 1px 0;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--gold) 38%, transparent);
+  color: inherit;
+}
+
+/* Sin nada escrito: la pista, en el sitio del título */
+.note-text .note-line[data-placeholder]::after {
+  content: attr(data-placeholder);
+  position: absolute;
+  inset: 4px auto auto 0;
+  color: var(--text-3);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.note-opaque {
+  margin: 8px 0;
+  padding: 12px 14px;
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.note-opaque.ProseMirror-selectednode {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.note-text .ProseMirror-trailingBreak {
+  /* Una línea vacía mide lo mismo que una con texto */
+  line-height: inherit;
+}

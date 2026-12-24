@@ -5,15 +5,18 @@ import {
   MAX_LIVE_INVITES,
   MAX_MEMBERS,
   MAX_RECORDS,
+  MAX_ROOM_BYTES,
+  PAGE_CHARS,
   PAGE_SIZE,
   PRUNE_EVERY_MS,
   ROOM_IDLE_MS,
   RoomCore,
   SEEN_EVERY_MS,
+  SMALL_VALUE_CHARS,
   TOMBSTONE_KEEP_MS,
 } from './roomCore'
 import type { RecordInput } from './roomInput'
-import { memoryRoomStore, type RoomKind } from './roomStore'
+import { memoryRoomStore, type RoomKind, type RoomStore } from './roomStore'
 
 const NOW = Date.UTC(2026, 10, 14, 10, 0, 0)
 const DAY = 24 * 60 * 60 * 1000
@@ -21,6 +24,7 @@ const NAME = 'bm9tYnJlLWNpZnJhZG8'
 
 const key = (n: number) => `k${String(n).padStart(21, '0')}`
 const rec = (n: number, d: 0 | 1 = 0, v = `dmFsb3I${n}`): RecordInput => ({ k: key(n), v, d })
+const all = (store: RoomStore) => store.recordsAfter(0, Infinity, Infinity).rows
 const recs = (from: number, count: number, d: 0 | 1 = 0) => Array.from({ length: count }, (_, i) => rec(from + i, d))
 
 async function room(kind: RoomKind = 'basket') {
@@ -188,7 +192,7 @@ describe('quitar miembros', () => {
     core.write(recs(1, 3), NOW)
     expect(core.remove(owner, owner.id)).toEqual({ kicked: owner.id, destroyed: true })
     expect(core.exists()).toBe(false)
-    expect(store.recordsAfter(0, 10)).toEqual([])
+    expect(all(store)).toEqual([])
   })
 })
 
@@ -230,6 +234,31 @@ describe('sincronizar', () => {
     const three = core.read(two.seq)
     expect(three).toMatchObject({ seq: 2500, more: false })
     expect(three.recs).toHaveLength(500)
+  })
+
+  test('una página no pasa de lo que cabe en un mensaje, aunque lleve pocos registros', async () => {
+    const { core } = await room()
+    const big = 'a'.repeat(300_000)
+    core.write([rec(1, 0, big), rec(2, 0, big), rec(3, 0, big), rec(4)], NOW)
+    core.write([rec(5, 0, 'a'.repeat(PAGE_CHARS + 1)), rec(6)], NOW)
+    const pages: number[][] = []
+    for (let since = 0, more = true; more; ) {
+      const page = core.read(since)
+      pages.push(page.recs.map((r) => r.s))
+      since = page.seq
+      more = page.more
+    }
+    // El que no cabe con nadie va solo.
+    expect(pages).toEqual([[1, 2], [3, 4], [5], [6]])
+  })
+
+  test('una sala enorme no admite más notas largas, pero sí lo de cada día', async () => {
+    const store = memoryRoomStore()
+    const core = new RoomCore({ ...store, size: () => MAX_ROOM_BYTES + 1 })
+    await core.create({ kind: 'personal', name: NAME }, NOW)
+    await expectStatus(() => core.write([rec(1), rec(2, 0, 'a'.repeat(SMALL_VALUE_CHARS + 1))], NOW), 507)
+    expect(all(store)).toEqual([])
+    expect(core.write([rec(1), rec(2, 1)], NOW).seq).toBe(2)
   })
 
   test(`como mucho ${MAX_RECORDS} registros (reescribir sigue valiendo)`, async () => {
@@ -286,10 +315,10 @@ describe('actividad, poda y caducidad', () => {
 
   test('las lápidas de más de 180 días se podan; las recientes y lo vivo se quedan', async () => {
     const { store } = await pruned()
-    const all = store.recordsAfter(0, 5000)
-    expect(all.some((r) => r.k === key(5000))).toBe(false)
-    expect(all.some((r) => r.k === key(6000))).toBe(true)
-    expect(all).toHaveLength(1501)
+    const kept = all(store)
+    expect(kept.some((r) => r.k === key(5000))).toBe(false)
+    expect(kept.some((r) => r.k === key(6000))).toBe(true)
+    expect(kept).toHaveLength(1501)
     expect(store.meta()?.count).toBe(1501)
     expect(store.meta()?.floor).toBe(1001)
   })
@@ -317,12 +346,12 @@ describe('actividad, poda y caducidad', () => {
     const { core, store } = await room()
     core.write([rec(1, 1)], NOW)
     expect(core.touch(NOW + TOMBSTONE_KEEP_MS)).not.toBeNull()
-    expect(store.recordsAfter(0, 10)).toHaveLength(1)
+    expect(all(store)).toHaveLength(1)
     // Pasó un día pero no 30 desde la última poda.
     core.touch(NOW + TOMBSTONE_KEEP_MS + DAY)
-    expect(store.recordsAfter(0, 10)).toHaveLength(1)
+    expect(all(store)).toHaveLength(1)
     core.touch(NOW + TOMBSTONE_KEEP_MS + PRUNE_EVERY_MS)
-    expect(store.recordsAfter(0, 10)).toHaveLength(0)
+    expect(all(store)).toHaveLength(0)
     expect(store.meta()).toMatchObject({ count: 0, floor: 1 })
   })
 

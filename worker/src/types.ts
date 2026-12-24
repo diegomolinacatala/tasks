@@ -156,9 +156,10 @@ export interface Store {
   deleteDevice(id: string): Promise<void>
   deleteDevices(ids: readonly string[]): Promise<void>
   dueItems(until: number, limit: number): Promise<DueItem[]>
-  deleteItems(keys: readonly ItemKey[]): Promise<void>
-  /** Suma un intento y aplaza el aviso a `retryAt`. */
-  bumpAttempts(keys: readonly ItemKey[], retryAt: number): Promise<void>
+  /** Solo los que siguen venciendo antes de `until`: si el móvil acaba de cambiarles la hora, son otro aviso. */
+  deleteItems(keys: readonly ItemKey[], until: number): Promise<void>
+  /** Suma un intento y aplaza el aviso a `retryAt`; `until`, como en `deleteItems`. */
+  bumpAttempts(keys: readonly ItemKey[], retryAt: number, until: number): Promise<void>
   deleteStaleDevices(seenBefore: number): Promise<void>
   /** Instante del aviso pendiente más próximo de cualquier dispositivo. */
   nextDueAt(): Promise<number | null>

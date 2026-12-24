@@ -2,6 +2,8 @@ import { describe, expect, test } from 'vitest'
 import type { AppState } from '../types'
 import { SCHEMA_VERSION } from '../state/reducer'
 import { backupFilename, normalizeState, parseBackup, serializeBackup } from './backup'
+import { MAX_PLACES } from './places'
+import { MAX_ROUTINES } from './routines'
 
 const state: AppState = {
   schemaVersion: SCHEMA_VERSION,
@@ -25,6 +27,22 @@ const state: AppState = {
   sections: [{ id: 's1', name: 'Casa', order: 0, collapsed: false }],
   places: [{ id: 'p1', name: 'Mercadona', aliases: [], location: { lat: 39.47, lng: -0.38, address: 'Calle Colón 1' }, radius: 150 }],
   routines: [{ id: 'r1', title: 'Creatina', emoji: '💊', days: [1, 2, 3, 4, 5, 6, 7], time: '10:00', done: ['2026-09-10'], order: 0, createdAt: 1 }],
+  notes: [
+    {
+      id: 'n1',
+      blocks: [
+        { id: 'b1', pos: 'V', kind: 'title', text: ['Cena'] },
+        { id: 'b2', pos: 'V01', kind: 'check', text: ['Vino ', ['tinto', 'b']], checked: true },
+      ],
+      folderId: 'f1',
+      pinned: true,
+      taskId: null,
+      createdAt: 1,
+      updatedAt: 2,
+      deletedAt: null,
+    },
+  ],
+  noteFolders: [{ id: 'f1', name: 'Recetas', order: 0 }],
   shopping: { items: [{ id: 'c1', name: 'Pan', qty: '×2', done: false, order: 0, createdAt: 1, doneAt: null }], history: [{ name: 'Leche', count: 3, at: 2 }], placeId: 'p1' },
   baskets: [],
   collapsed: { overdue: false, backlog: true, routines: false },
@@ -33,7 +51,11 @@ const state: AppState = {
 
 describe('serializeBackup / parseBackup', () => {
   test('ida y vuelta conserva el estado', () => {
-    expect(parseBackup(serializeBackup(state))).toEqual(state)
+    expect(parseBackup(serializeBackup(state))).toEqual({ state, missing: [] })
+  })
+
+  test('dice qué no trae una copia de antes', () => {
+    expect(parseBackup(JSON.stringify({ tasks: [], sections: [], places: [] })).missing).toEqual(['routines', 'shopping', 'notes'])
   })
 
   test('el fichero declara app y fecha de exportación', () => {
@@ -197,6 +219,57 @@ describe('migración v4 → v5: lugares', () => {
     })
     expect(result!.places.map((place) => place.name)).toEqual(['Mercadona'])
     expect(result!.tasks[0]!.reminders.map((reminder) => reminder.id)).toEqual(['r1'])
+  })
+})
+
+describe('lo de varios dispositivos vinculados', () => {
+  const visit = (id: string, placeId: string) => ({ id, title: id, reminders: [{ id: `${id}-r`, kind: 'place', placeId, on: 'arrive' }] })
+
+  test('dos lugares con el mismo nombre se quedan los dos, cada uno con sus avisos', () => {
+    const result = normalizeState({
+      tasks: [visit('pan', 'p1'), visit('pilas', 'p2')],
+      sections: [],
+      places: [
+        { id: 'p1', name: 'Mercadona' },
+        { id: 'p2', name: 'mercadona' },
+      ],
+    })
+    expect(result!.places.map((place) => place.id)).toEqual(['p1', 'p2'])
+    expect(result!.tasks.map((task) => task.reminders)).toEqual([
+      [{ id: 'pan-r', kind: 'place', placeId: 'p1', on: 'arrive' }],
+      [{ id: 'pilas-r', kind: 'place', placeId: 'p2', on: 'arrive' }],
+    ])
+  })
+
+  test('el mismo otro nombre en dos lugares lo pierde siempre el mismo, estén en el orden que estén', () => {
+    const casa = { id: 'a', name: 'Casa', aliases: ['El piso'] }
+    const pueblo = { id: 'b', name: 'Pueblo', aliases: ['el piso', 'Casa', 'La finca'] }
+    const aliases = (places: unknown[]) => Object.fromEntries(normalizeState({ tasks: [], sections: [], places })!.places.map((place) => [place.id, place.aliases]))
+    expect(aliases([casa, pueblo])).toEqual({ a: ['El piso'], b: ['La finca'] })
+    expect(aliases([pueblo, casa])).toEqual({ a: ['El piso'], b: ['La finca'] })
+  })
+
+  test('lo que pasa de los topes de añadir no se corta: se borraría en todos', () => {
+    const places = Array.from({ length: MAX_PLACES + 5 }, (_, index) => ({ id: `p${index}`, name: `Lugar ${index}` }))
+    const routines = Array.from({ length: MAX_ROUTINES + 5 }, (_, index) => ({ id: `r${index}`, title: `Rutina ${index}`, days: [1] }))
+    const result = normalizeState({ tasks: [], sections: [], places, routines })
+    expect(result!.places).toHaveLength(MAX_PLACES + 5)
+    expect(result!.routines).toHaveLength(MAX_ROUTINES + 5)
+  })
+
+  test('lo guardado conserva lo que apunta a una sección o a un lugar que aún no han llegado; una copia, no', () => {
+    const raw = {
+      tasks: [{ ...visit('pan', 'por-llegar'), date: '2026-12-24', sectionId: 'por-llegar' }],
+      sections: [],
+      places: [],
+      shopping: { items: [], history: [], placeId: 'por-llegar' },
+    }
+    const stored = normalizeState(raw, { isStored: true })!
+    expect(stored.tasks[0]).toMatchObject({ sectionId: 'por-llegar', reminders: [{ placeId: 'por-llegar' }] })
+    expect(stored.shopping.placeId).toBe('por-llegar')
+    const copy = normalizeState(raw)!
+    expect(copy.tasks[0]).toMatchObject({ sectionId: null, reminders: [] })
+    expect(copy.shopping.placeId).toBeNull()
   })
 })
 

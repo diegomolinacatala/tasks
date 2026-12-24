@@ -1,24 +1,25 @@
 import type { CSSProperties } from 'react'
 import { useCopy } from '../../state/LanguageProvider'
 import type { TabId } from '../../types'
-import { IconAgenda, IconInbox, IconMap, IconSliders } from '../ui/Icons'
+import { IconAgenda, IconInbox, IconMap, IconNote, IconSliders } from '../ui/Icons'
 import './shell.css'
 
 const TABS: { id: TabId; Icon: typeof IconInbox }[] = [
   { id: 'inbox', Icon: IconInbox },
   { id: 'agenda', Icon: IconAgenda },
+  { id: 'notes', Icon: IconNote },
   { id: 'places', Icon: IconMap },
   { id: 'settings', Icon: IconSliders },
 ]
 
 const COPY = {
   es: {
-    tabs: { inbox: 'Bandeja', agenda: 'Agenda', places: 'Lugares', settings: 'Ajustes' },
+    tabs: { inbox: 'Bandeja', agenda: 'Agenda', notes: 'Notas', places: 'Lugares', settings: 'Ajustes' },
     nav: 'Pestañas',
     overdue: 'Hay tareas atrasadas',
   },
   en: {
-    tabs: { inbox: 'Inbox', agenda: 'Agenda', places: 'Places', settings: 'Settings' },
+    tabs: { inbox: 'Inbox', agenda: 'Agenda', notes: 'Notes', places: 'Places', settings: 'Settings' },
     nav: 'Tabs',
     overdue: 'There are overdue tasks',
   },

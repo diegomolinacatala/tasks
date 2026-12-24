@@ -110,7 +110,8 @@ export function SlotCard({ title, start: proposed, items, now, initialDuration =
           </button>
         </div>
         <div className="slot__row">
-          <PickerChip type="time" value={time} className="slot__clock" aria-label={copy.pick} onCommit={(value) => moveStart(minutesOf(value))}>
+          {/* Borrar la hora en la rueda no es ponerla a medianoche: se queda la que había. */}
+          <PickerChip type="time" value={time} className="slot__clock" aria-label={copy.pick} onCommit={(value) => value && moveStart(minutesOf(value))}>
             {shortTime(time)}
           </PickerChip>
           {fixedDuration !== undefined && <span className="slot__fixed">{copy.lasts(durationLabel(fixedDuration))}</span>}

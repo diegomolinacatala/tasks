@@ -65,7 +65,18 @@ describe('la 1.9: vincular y las cestas compartidas', () => {
     expect(availablePlates(true, true, true, false)).not.toContain('link')
     expect(availablePlates(true, true, true, false)).not.toContain('shared')
     expect(availablePlates(true, true, true)).toContain('link')
-    expect(welcomeOnLaunch(false, 7, availablePlates(true, true, true, false))).toBeNull()
+    const before9 = (sync: boolean) => availablePlates(true, true, true, sync).filter((id) => PLATE_SINCE[id] < 9)
+    expect(welcomeOnLaunch(false, 7, before9(false))).toBeNull()
+    expect(welcomeOnLaunch(false, 7, before9(true))).toEqual({ after: 7, news: true })
+  })
+})
+
+describe('la 2.0: las notas', () => {
+  test('quien vio la 1.9 (la 8) ve solo las notas, en el iPhone y en la web, con servidor o sin él', () => {
+    const plates = availablePlates(true).map((id) => ({ id }))
+    expect(platesAfter(plates, 8).map((plate) => plate.id)).toEqual(['notes'])
+    expect(welcomeOnLaunch(false, 8, availablePlates(true))).toEqual({ after: 8, news: true })
+    expect(welcomeOnLaunch(false, 8, availablePlates(false, false, false, false))).toEqual({ after: 8, news: true })
   })
 })
 
@@ -79,6 +90,7 @@ describe('platesAfter', () => {
     { id: 'month' },
     { id: 'routine' },
     { id: 'basket' },
+    { id: 'notes' },
     { id: 'link' },
     { id: 'shared' },
     { id: 'places' },
@@ -96,6 +108,7 @@ describe('platesAfter', () => {
       'month',
       'routine',
       'basket',
+      'notes',
       'link',
       'shared',
       'places',
@@ -104,21 +117,21 @@ describe('platesAfter', () => {
     ])
   })
 
-  test('quien vio la 1.7 (la 6) ve lo de la 1.8 (dictar, el horario, la cesta y los lugares) y lo de la 1.9', () => {
-    expect(platesAfter(plates, 6).map((plate) => plate.id)).toEqual(['dictate', 'day', 'basket', 'link', 'shared', 'places'])
+  test('quien vio la 1.7 (la 6) ve lo de la 1.8 (dictar, el horario, la cesta y los lugares), lo de la 1.9 y las notas', () => {
+    expect(platesAfter(plates, 6).map((plate) => plate.id)).toEqual(['dictate', 'day', 'basket', 'notes', 'link', 'shared', 'places'])
   })
 
   test('quien vio la de la 1.2 ve lo de después: la ficha, los gestos (versión 5), los lugares, las sugerencias, el calendario y lo de la 1.8', () => {
-    expect(platesAfter(plates, 1).map((plate) => plate.id)).toEqual(['details', 'dictate', 'swipe', 'day', 'basket', 'link', 'shared', 'places', 'suggest', 'calendar'])
+    expect(platesAfter(plates, 1).map((plate) => plate.id)).toEqual(['details', 'dictate', 'swipe', 'day', 'basket', 'notes', 'link', 'shared', 'places', 'suggest', 'calendar'])
   })
 
   test('quien vio la de la 1.4 ve los gestos, los lugares, el calendario y lo de la 1.8', () => {
-    expect(platesAfter(plates, 3).map((plate) => plate.id)).toEqual(['dictate', 'swipe', 'day', 'basket', 'link', 'shared', 'places', 'calendar'])
+    expect(platesAfter(plates, 3).map((plate) => plate.id)).toEqual(['dictate', 'swipe', 'day', 'basket', 'notes', 'link', 'shared', 'places', 'calendar'])
   })
 
   test('sin el calendario, los lugares ni dictar (la PWA), quien vio la de la 1.4 tiene los gestos, el horario y la cesta', () => {
     const web = plates.filter((plate) => plate.id !== 'calendar' && plate.id !== 'places' && plate.id !== 'dictate')
-    expect(platesAfter(web, 3).map((plate) => plate.id)).toEqual(['swipe', 'day', 'basket', 'link', 'shared'])
+    expect(platesAfter(web, 3).map((plate) => plate.id)).toEqual(['swipe', 'day', 'basket', 'notes', 'link', 'shared'])
   })
 
   test('con la versión actual no queda ninguna', () => {

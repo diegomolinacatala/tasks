@@ -1,10 +1,11 @@
 import { defaultCalendarSettings, normalizeCalendarSettings, withDoneEvent } from '../lib/calendar'
+import { oneLine } from '../lib/clip'
 import { isValidTime } from '../lib/date'
 import { extendedDuration, normalizeDuration } from '../lib/duration'
 import { cleanEmoji } from '../lib/emoji'
 import { createId } from '../lib/id'
 import { DEFAULT_IMPORTANCE, clampImportance } from '../lib/importance'
-import { applyOrder, applyPlacements, moveTask, nextOrder, rescheduled, scopeKey } from '../lib/order'
+import { applyOrder, applyPlacements, commitColumns, moveTask, nextOrder, rescheduled, scopeKey } from '../lib/order'
 import { cleanUntil } from '../lib/period'
 import { DEFAULT_RADIUS, MAX_PLACES, clampRadius, cleanAliases, cleanPlaceName, nameTaken } from '../lib/places'
 import { MAX_REMINDERS, clampHereRadius, normalizeHerePoint, snoozed, withReminder } from '../lib/reminders'
@@ -12,13 +13,15 @@ import { DAY_START, MAX_ROUTINES, cleanDays, withDay } from '../lib/routines'
 import { emptyShopping } from '../lib/shopping'
 import { applySync, syncedDefaults } from '../lib/sync/records'
 import { normalizeWelcome } from '../lib/welcome'
+import { importInto, restoreInto } from './replace'
 import { defaultStatsSettings, isCounting, isStatsLevel } from '../lib/stats/settings'
 import { isLanguageSetting } from '../lib/i18n'
 import type { AppState, IsoDate, Place, Reminder, Routine, Section, Settings, Task, Theme } from '../types'
 import type { Action } from './actions'
+import { foldersReducer, notesReducer } from './notesReducer'
 import { basketReducer, shoppingReducer } from './shoppingReducer'
 
-export const SCHEMA_VERSION = 19
+export const SCHEMA_VERSION = 20
 
 export const defaultSettings = (): Settings => ({
   digest: { enabled: false, time: '08:30' },
@@ -39,6 +42,8 @@ export const emptyState = (): AppState => ({
   sections: [],
   places: [],
   routines: [],
+  notes: [],
+  noteFolders: [],
   shopping: emptyShopping(),
   baskets: [],
   collapsed: { overdue: false, backlog: false, routines: false },
@@ -47,7 +52,7 @@ export const emptyState = (): AppState => ({
 
 const MAX_TITLE = 500
 
-const clean = (value: string) => value.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE)
+const clean = (value: string) => oneLine(value, MAX_TITLE)
 
 /** Aplica `update` a una tarea; si devuelve la misma referencia, el estado no cambia. */
 function updateTask(state: AppState, id: string, update: (task: Task) => Task): AppState {
@@ -86,9 +91,22 @@ const basketsWithout = (baskets: AppState['baskets'], placeId: string | null) =>
 
 const sameDays = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((day, index) => day === b[index])
 
+/** Hasta qué tanda recibida de otros dispositivos (`Delivery`) lleva cada estado. Va aparte: no es algo que guardar. */
+const receivedRevs = new WeakMap<AppState, number>()
+
+export const receivedRev = (state: AppState): number => receivedRevs.get(state) ?? 0
+
 export function reducer(state: AppState, action: Action): AppState {
+  const next = reduce(state, action)
+  if (next !== state) receivedRevs.set(next, action.type === 'sync/apply' ? action.rev : receivedRev(state))
+  return next
+}
+
+function reduce(state: AppState, action: Action): AppState {
   if (action.type.startsWith('shopping/')) return shoppingReducer(state, action as Extract<Action, { type: `shopping/${string}` }>)
   if (action.type.startsWith('basket/')) return basketReducer(state, action as Extract<Action, { type: `basket/${string}` }>)
+  if (action.type.startsWith('note/')) return notesReducer(state, action as Extract<Action, { type: `note/${string}` }>)
+  if (action.type.startsWith('folder/')) return foldersReducer(state, action as Extract<Action, { type: `folder/${string}` }>)
   switch (action.type) {
     case 'task/add': {
       const title = clean(action.title)
@@ -187,7 +205,7 @@ export function reducer(state: AppState, action: Action): AppState {
       })
 
     case 'task/snooze':
-      return updateTask(state, action.id, (task) => snoozed(task, action.at, action.now, createId()))
+      return updateTask(state, action.id, (task) => snoozed(task, action.at, action.now, action.reminderId ?? createId()))
 
     case 'task/toggle':
       return updateTask(state, action.id, (task) => ({
@@ -195,6 +213,9 @@ export function reducer(state: AppState, action: Action): AppState {
         done: !task.done,
         completedAt: task.done ? null : Date.now(),
       }))
+
+    case 'task/reopen':
+      return updateTask(state, action.id, (task) => (task.done ? { ...task, done: false, completedAt: null } : task))
 
     case 'task/rename': {
       const title = clean(action.title)
@@ -243,25 +264,9 @@ export function reducer(state: AppState, action: Action): AppState {
     }
 
     case 'board/commit': {
-      const placement = new Map<string, { date: IsoDate | null; sectionId: string | null; order: number }>()
-      for (const column of action.columns) {
-        column.ids.forEach((id, order) =>
-          placement.set(id, { date: column.date, sectionId: sectionFor(column.date, column.sectionId), order }),
-        )
-      }
-      let changed = false
-      const tasks = state.tasks.map((task) => {
-        const next = placement.get(task.id)
-        if (!next) return task
-        const unchanged =
-          task.date === next.date && task.sectionId === next.sectionId && task.order === next.order
-        if (unchanged) return task
-        changed = true
-        // Lo que un plazo había traído se queda en el día donde se suelta, con el mismo final.
-        return { ...task, ...next, until: cleanUntil(next.date, task.until) }
-      })
+      const tasks = commitColumns(state.tasks, action.columns, action.moved)
       // Soltar una tarea donde estaba no debe guardar ni sincronizar nada.
-      return changed ? { ...state, tasks } : state
+      return tasks === state.tasks ? state : { ...state, tasks }
     }
 
     case 'scope/reorder':
@@ -519,23 +524,11 @@ export function reducer(state: AppState, action: Action): AppState {
         },
       }
 
-    // El permiso del dictado, la apariencia, el idioma, el calendario, la bienvenida vista y las
-    // estadísticas son de este dispositivo: una copia de otro no los cambia.
     case 'state/import':
-      return {
-        ...action.state,
-        // Las cestas compartidas no van en las copias: son de otras personas también.
-        baskets: state.baskets,
-        settings: {
-          ...action.state.settings,
-          dictation: state.settings.dictation,
-          theme: state.settings.theme,
-          language: state.settings.language,
-          calendar: state.settings.calendar,
-          welcome: state.settings.welcome,
-          stats: state.settings.stats,
-        },
-      }
+      return importInto(state, action.state, action.missing ?? [])
+
+    case 'state/restore':
+      return restoreInto(state, action.state, action.replaced)
 
     // Borrarlo todo no cambia cómo se ve la app, su idioma, su calendario, lo que manda de estadísticas ni
     // vuelve a enseñar la bienvenida.

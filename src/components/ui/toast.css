@@ -25,6 +25,12 @@ html.has-sheet .toast {
   bottom: auto;
 }
 
+/* Con una nota abierta, arriba también (bajo su cabecera): al pie van el teclado y los botones del texto */
+html.has-note:not(.has-sheet) .toast {
+  top: calc(var(--vt, 0px) + var(--safe-t) + 60px);
+  bottom: auto;
+}
+
 .toast.is-leaving {
   animation: toast-out var(--dur-2) var(--ease-in) forwards;
 }

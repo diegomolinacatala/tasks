@@ -1,8 +1,8 @@
 import type { SVGProps } from 'react'
 
-type IconProps = SVGProps<SVGSVGElement> & { size?: number }
+export type IconProps = SVGProps<SVGSVGElement> & { size?: number }
 
-const Icon = ({ size = 20, children, ...props }: IconProps) => (
+export const Icon = ({ size = 20, children, ...props }: IconProps) => (
   <svg
     width={size}
     height={size}
@@ -210,6 +210,14 @@ export const IconAgenda = (props: IconProps) => (
 )
 
 /** Lugares: un plano plegado. */
+/** Una cuartilla escrita: la pestaña de las notas. */
+export const IconNote = (props: IconProps) => (
+  <Icon {...props}>
+    <path d="M13.5 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8.5z" />
+    <path d="M13.5 3.5v5h5M9 12.5h6M9 16h4" />
+  </Icon>
+)
+
 export const IconMap = (props: IconProps) => (
   <Icon {...props}>
     <path d="M9 4.5 3.5 6.5v13l5.5-2 6 2 5.5-2v-13l-5.5 2z" />

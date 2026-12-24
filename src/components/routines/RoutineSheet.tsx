@@ -5,8 +5,9 @@ import { haptic } from '../../lib/platform/feedback'
 import { ALL_DAYS, MAX_ROUTINES, WEEKEND, WORKDAYS, cleanDays, dayLetters, daysLabel, weeklyPreset } from '../../lib/routines'
 import { useCopy } from '../../state/LanguageProvider'
 import { useAppState, useDispatch } from '../../state/StoreProvider'
-import type { IsoDate, IsoTime } from '../../types'
+import type { IsoDate, IsoTime, Routine } from '../../types'
 import { TimeField } from '../task/fields'
+import { changesOf, edited, followed, settled, startEdit } from '../task/liveEdit'
 import { useTaskActions } from '../task/useTaskActions'
 import { IconSmile, IconTrash } from '../ui/Icons'
 import { Sheet } from '../ui/Sheet'
@@ -30,6 +31,8 @@ interface Draft {
 }
 
 const blank = (): Draft => ({ title: '', emoji: null, days: [...ALL_DAYS], time: null })
+
+const draftOf = ({ title, emoji, days, time }: Routine): Draft => ({ title, emoji, days, time })
 
 /**
  * Los atajos de días; su nombre es el de `daysLabel` ("Cada día", "Entre semana"…). El último, una vez
@@ -94,7 +97,8 @@ export function RoutineSheet({ routineId, today, onClose }: RoutineSheetProps) {
   // Se conserva la última para animar el cierre sin que cambie el contenido.
   const [shownId, setShownId] = useState<string | null>(routineId)
   const routine = shownId ? (state.routines.find((item) => item.id === shownId) ?? null) : null
-  const [draft, setDraft] = useState<Draft>(blank)
+  const [edit, setEdit] = useState(() => startEdit(blank()))
+  const draft = edit.value
   const [picking, setPicking] = useState(false)
   // El emoji elegido (o quitado) a mano ya no lo cambia el nombre.
   const [chosen, setChosen] = useState(false)
@@ -106,8 +110,13 @@ export function RoutineSheet({ routineId, today, onClose }: RoutineSheetProps) {
     setPicking(false)
     setChosen(false)
     const current = routineId ? state.routines.find((item) => item.id === routineId) : undefined
-    setDraft(current ? { title: current.title, emoji: current.emoji, days: current.days, time: current.time } : blank())
+    setEdit(startEdit(current ? draftOf(current) : blank()))
   }, [routineId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Lo que cambie en otro dispositivo se ve aquí, salvo el nombre que se esté escribiendo.
+  useEffect(() => {
+    if (routine) setEdit((current) => followed(current, draftOf(routine)))
+  }, [routine])
 
   useLayoutEffect(() => {
     const input = titleInput.current
@@ -116,16 +125,14 @@ export function RoutineSheet({ routineId, today, onClose }: RoutineSheetProps) {
     input.style.height = `${input.scrollHeight + input.offsetHeight - input.clientHeight}px`
   }, [draft.title, shownId])
 
-  const update = (patch: Partial<Draft>) => {
-    const next = { ...draft, ...patch }
-    setDraft(next)
-    // Una existente cambia al momento (menos el nombre, que se guarda al salir del campo).
-    if (routine && (patch.days !== undefined || patch.time !== undefined || patch.emoji !== undefined)) {
-      dispatch({ type: 'routine/update', id: routine.id, days: next.days, time: next.time, emoji: next.emoji })
-    }
+  const update = (patch: Partial<Omit<Draft, 'title'>>) => {
+    if (!routine) return setEdit(edited(edit, patch))
+    // Una existente cambia al momento (menos el nombre, que se guarda al salir del campo), y solo en lo tocado.
+    setEdit(settled(edit, patch))
+    dispatch({ type: 'routine/update', id: routine.id, ...patch })
   }
 
-  const rename = (title: string) => setDraft({ ...draft, title, emoji: routine || chosen ? draft.emoji : suggestEmoji(title) })
+  const rename = (title: string) => setEdit(edited(edit, { title, ...(routine || chosen ? {} : { emoji: suggestEmoji(title) }) }))
 
   const pickEmoji = (emoji: string | null) => {
     haptic('selection')
@@ -143,7 +150,10 @@ export function RoutineSheet({ routineId, today, onClose }: RoutineSheetProps) {
   }
 
   const commitTitle = () => {
-    if (routine && draft.title.trim() && draft.title !== routine.title) dispatch({ type: 'routine/update', id: routine.id, title: draft.title })
+    const { title } = changesOf(edit)
+    if (!routine || !title?.trim()) return
+    dispatch({ type: 'routine/update', id: routine.id, title })
+    setEdit(settled(edit, { title }))
   }
 
   const close = () => {

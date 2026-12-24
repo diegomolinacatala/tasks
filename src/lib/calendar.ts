@@ -1,4 +1,5 @@
 import type { CalendarSettings, IsoDate } from '../types'
+import { oneLine } from './clip'
 import { addDays, addMonths, formatTime, fromIso, isoOfInstant, startOfMonth, toInstant } from './date'
 import { spanLabel } from './duration'
 import { compareNames, compareText } from './order'
@@ -67,7 +68,7 @@ const MAX_DONE_KEY = 320
 export const defaultCalendarSettings = (): CalendarSettings => ({ enabled: false, hidden: [], export: null, done: [] })
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
-const text = (value: unknown, max: number): string => (typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : '')
+const text = (value: unknown, max: number): string => (typeof value === 'string' ? oneLine(value, max) : '')
 const color = (value: unknown): string => (typeof value === 'string' && HEX.test(value) ? value.toLowerCase() : FALLBACK_COLOR)
 const instant = (value: unknown): number | null => (typeof value === 'number' && Number.isFinite(value) ? value : null)
 

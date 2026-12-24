@@ -47,7 +47,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private func handle(_ shortcut: UIApplicationShortcutItem) -> Bool {
         guard let kind = shortcut.type.split(separator: ".").last else { return false }
         switch kind {
-        case "compose", "week", "dictate":
+        case "compose", "week", "dictate", "note":
             NativeActions.shared.post(["type": String(kind)])
             return true
         default:

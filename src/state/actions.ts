@@ -1,13 +1,7 @@
-import type { Placement } from '../lib/order'
+import type { BackupPart } from '../lib/backup'
+import type { Column, Placement } from '../lib/order'
 import type { SyncChange } from '../lib/sync/records'
-import type { AppState, BlockId, HerePoint, IsoDate, IsoTime, Place, PlaceLocation, LanguageSetting, Reminder, ReminderDraft, Routine, SharedBasket, ShoppingItem, StatsLevel, Task, Theme } from '../types'
-
-/** Una columna del tablero: adónde van las tareas que contiene. */
-export interface Column {
-  date: IsoDate | null
-  sectionId: string | null
-  ids: string[]
-}
+import type { AppState, BlockId, HerePoint, IsoDate, IsoTime, Note, NoteBlock, NoteFolder, NoteLine, Place, PlaceLocation, LanguageSetting, Reminder, ReminderDraft, Routine, SharedBasket, ShoppingItem, StatsLevel, Task, Theme } from '../types'
 
 export type Action =
   | {
@@ -26,6 +20,8 @@ export type Action =
       id?: string
     }
   | { type: 'task/toggle'; id: string }
+  /** Deshacer un tachado: la deja pendiente. Si ya lo estaba no cambia nada, por viejo que sea el aviso. */
+  | { type: 'task/reopen'; id: string }
   | { type: 'task/setTime'; id: string; time: IsoTime | null }
   /** Último día del plazo (`lib/period.ts`); `null` lo quita y la tarea vuelve a ser solo de su día. */
   | { type: 'task/until'; id: string; until: IsoDate | null }
@@ -46,8 +42,11 @@ export type Action =
    * punto reinicia `since` a `now`: la caducidad cuenta desde que se sabe dónde se está.
    */
   | { type: 'reminder/here'; taskId: string; reminderId: string; radius?: number; from?: HerePoint | null; now?: number }
-  /** `now` viaja en la acción para que el reducer siga siendo puro. */
-  | { type: 'task/snooze'; id: string; at: number; now: number }
+  /**
+   * `now` viaja en la acción para que el reducer siga siendo puro. `reminderId` es el del aviso nuevo, para poder
+   * quitarlo al deshacer.
+   */
+  | { type: 'task/snooze'; id: string; at: number; now: number; reminderId?: string }
   | { type: 'task/rename'; id: string; title: string }
   /** Del 1 al 10: el tamaño del título. */
   | { type: 'task/importance'; id: string; importance: number }
@@ -59,8 +58,11 @@ export type Action =
   | { type: 'task/restore'; task: Task }
   /** Sin `until`, el plazo sigue si acaba después del día nuevo (`moveTask`). */
   | { type: 'task/move'; id: string; date: IsoDate | null; sectionId: string | null; index?: number; until?: IsoDate | null }
-  /** Resultado de un arrastre: reescribe día, sección y orden de golpe. */
-  | { type: 'board/commit'; columns: Column[] }
+  /**
+   * Resultado de un arrastre: cómo queda el tablero de un día (`commitColumns`). `moved` es la tarea que se ha
+   * soltado: solo ella cambia de día y de sección; las demás, de puesto. Sin él, todas pasan a su columna.
+   */
+  | { type: 'board/commit'; columns: Column[]; moved?: string }
   | { type: 'scope/reorder'; scope: string; ids: string[] }
   | { type: 'section/add'; name: string; id?: string }
   | { type: 'section/rename'; id: string; name: string }
@@ -114,10 +116,46 @@ export type Action =
   /** Ya no eres de ella (has salido o te han echado): desaparece de este dispositivo. */
   | { type: 'basket/remove'; id: string }
   /**
-   * Lo que llega de otro dispositivo o de otro miembro (`lib/sync/records.ts`): `scope` es `personal` o el
-   * id de una cesta compartida; cada cambio, un registro con su valor o `null` si se ha borrado.
+   * Notas (`state/notesReducer.ts`). `now` viaja en la acción. Una nota nace al escribir algo en ella: abrir una
+   * nueva y no escribir nada no deja rastro.
    */
-  | { type: 'sync/apply'; scope: string; changes: readonly SyncChange[] }
+  | { type: 'note/add'; id: string; blocks: readonly NoteLine[]; folderId?: string | null; taskId?: string | null; now: number }
+  /** Lo escrito en el editor; si el texto es el mismo, no cambia nada (ni la fecha). */
+  | {
+      type: 'note/edit'
+      id: string
+      blocks: readonly NoteLine[]
+      /** Lo último que vieron el editor y el estado: lo que haya llegado después de otro dispositivo se mezcla. */
+      base?: readonly NoteBlock[]
+      /** Quién escribe (`createWriter`): lo que añade va junto. */
+      writer?: string
+      now: number
+    }
+  | { type: 'note/pin'; id: string; pinned: boolean }
+  /** A otra carpeta; `null` la saca de la que tenga. */
+  | { type: 'note/move'; id: string; folderId: string | null }
+  /** La tarea a la que acompaña; `null` la suelta. */
+  | { type: 'note/link'; id: string; taskId: string | null }
+  /** A Eliminadas, donde se queda 30 días. */
+  | { type: 'note/delete'; id: string; now: number }
+  /** De vuelta de Eliminadas (o deshacer el borrado). */
+  | { type: 'note/recover'; id: string }
+  /** Para siempre. */
+  | { type: 'note/purge'; ids: readonly string[] }
+  /** Devuelve una nota tal como estaba (deshacer). */
+  | { type: 'note/restore'; note: Note }
+  | { type: 'folder/add'; id: string; name: string }
+  | { type: 'folder/rename'; id: string; name: string }
+  /** Las notas de la carpeta no se borran: se quedan sin carpeta. */
+  | { type: 'folder/remove'; id: string }
+  /** Deshacer un `folder/remove`: vuelve la carpeta con las notas que tenía. */
+  | { type: 'folder/restore'; folder: NoteFolder; noteIds: readonly string[] }
+  /**
+   * Lo que llega de otro dispositivo o de otro miembro (`lib/sync/records.ts`): `scope` es `personal` o el
+   * id de una cesta compartida; cada cambio, un registro con su valor o `null` si se ha borrado; `rev`, el número de
+   * la tanda (`receivedRev`).
+   */
+  | { type: 'sync/apply'; scope: string; changes: readonly SyncChange[]; rev: number }
   /**
    * Al vincular este dispositivo a un grupo: lo de los vinculados manda. Se vacía lo que se sincroniza y se
    * quedan los ajustes de este dispositivo; lo del grupo llega después con `sync/apply`.
@@ -138,6 +176,12 @@ export type Action =
   /** Se ha cerrado la bienvenida de esa versión (`lib/welcome.ts`). */
   | { type: 'settings/welcome'; version: number }
   | { type: 'state/replace'; state: AppState }
-  /** Importar una copia: como `state/replace`, salvo el permiso del dictado, que es de este dispositivo. */
-  | { type: 'state/import'; state: AppState }
+  /** Importar una copia; lo que no trae por antigua (`missing`) y lo que es de este dispositivo se quedan como están. */
+  | { type: 'state/import'; state: AppState; missing?: readonly BackupPart[] }
+  /**
+   * Deshacer `state/import` o `state/clear`: vuelve `state`, menos las cestas compartidas, que han seguido vivas
+   * (son de más gente) y se quedan como estén ahora, cada una con su tienda si el lugar vuelve. `replaced` es la copia
+   * que se importó (`null` si se borró todo): lo que no esté en ninguno de los dos ha llegado después y se queda.
+   */
+  | { type: 'state/restore'; state: AppState; replaced: AppState | null }
   | { type: 'state/clear' }

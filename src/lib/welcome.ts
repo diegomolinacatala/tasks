@@ -13,6 +13,7 @@ export type PlateId =
   | 'month'
   | 'routine'
   | 'basket'
+  | 'notes'
   | 'link'
   | 'shared'
   | 'places'
@@ -28,7 +29,7 @@ export type PlateId =
  * llegar y al salir de un lugar; solo donde hay lugares, el iPhone). 7: la 1.8 (soltar en el horario con la
  * cinta de horas, la cesta, dictar desde la pantalla de bloqueo —solo en el iPhone— y, en Lugares, el aviso
  * al alejarse de donde se está). 8: la 1.9 (Tasks en el ordenador, vinculado con un código, y las cestas
- * compartidas; solo donde hay servidor, ver `availablePlates`).
+ * compartidas; solo donde hay servidor, ver `availablePlates`). 9: la 2.0 (las notas).
  *
  * «Tú decides» (las estadísticas) no está aquí: no es una novedad sino una pregunta, y sale al final de
  * cualquier bienvenida mientras nadie haya elegido (`askStats` en `Welcome`), nunca por sí sola.
@@ -42,6 +43,7 @@ export const PLATE_SINCE: Readonly<Record<PlateId, number>> = {
   month: 1,
   routine: 1,
   basket: 7,
+  notes: 9,
   link: 8,
   shared: 8,
   places: 7,

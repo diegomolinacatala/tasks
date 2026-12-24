@@ -9,6 +9,7 @@ import {
   parsePayload,
   parseSchedule,
   parseSubscription,
+  MAX_HORIZON_MS,
 } from './validate'
 
 const NOW = Date.UTC(2026, 8, 11)
@@ -90,6 +91,15 @@ describe('parseSchedule', () => {
     expect(parseSchedule({ items: [] }, NOW)).toEqual({ ok: true, value: [] })
   })
 
+  test('un aviso para dentro de años se deja fuera sin perder los demás', () => {
+    const far = item('lejos', NOW + MAX_HORIZON_MS + 1)
+    expect(parseSchedule({ items: [item('a'), far, item('b', NOW + MAX_HORIZON_MS)] }, NOW)).toEqual({
+      ok: true,
+      value: [item('a'), item('b', NOW + MAX_HORIZON_MS)],
+    })
+    expect(parseSchedule({ items: [{ ...far, payload: 'no válido!' }] }, NOW).ok).toBe(false)
+  })
+
   test('rechaza ids repetidos', () => {
     expect(parseSchedule({ items: [item('a'), item('a')] }, NOW).ok).toBe(false)
   })
@@ -106,7 +116,6 @@ describe('parseSchedule', () => {
     [{ items: [{ ...item('a'), id: 'con espacio' }] }],
     [{ items: [{ ...item('a'), at: 1.5 }] }],
     [{ items: [{ ...item('a'), at: -1 }] }],
-    [{ items: [{ ...item('a'), at: NOW + 500 * 24 * 3600 * 1000 }] }],
     [{ items: [{ ...item('a'), payload: 'no válido!' }] }],
   ])('rechaza %j', (raw) => {
     expect(parseSchedule(raw, NOW).ok).toBe(false)

@@ -1,12 +1,14 @@
-import { del, get, set } from 'idb-keyval'
+import { delMany, getMany } from 'idb-keyval'
 import type { RoomLink } from '../../types'
+import type { SavedEntry } from '../persistence'
 import { socketUrl } from './api'
-import { recordId, roomKeys, seal, unseal } from './crypto'
+import { recordId, roomKeys, seal, sealPacked, unseal } from './crypto'
 import type { RoomKeys } from './crypto'
-import type { Fields, SyncChange } from './records'
+import type { Fields } from './records'
+import { isKnownKey, isNewKind } from './records'
 import { Replica } from './replica'
-import type { ReplicaSnapshot } from './replica'
-import { isLive, parseStamped } from './stamp'
+import type { Delivery, Outgoing, ReplicaSnapshot } from './replica'
+import { MAX_SKEW_MS, isAhead, isLive, parseStamped } from './stamp'
 import type { Stamped } from './stamp'
 
 export type SyncStatus = 'connecting' | 'online' | 'offline'
@@ -14,14 +16,28 @@ export type SyncStatus = 'connecting' | 'online' | 'offline'
 /** Por qué se cierra una sala para siempre: ya no eres miembro (4003, 4001) o ya no existe (4004). */
 export type GoneReason = 'removed' | 'missing'
 
+/** Lo de esta sala en el último estado escrito, y a qué hora se escribió. */
+export interface SavedRecords {
+  records: ReadonlyMap<string, Fields>
+  savedAt: number
+}
+
 export interface RoomSyncOptions {
   base: string
   link: RoomLink
+  /** `personal` o el id de la cesta: qué registros se esperan. */
+  scope: string
   /** Con qué hora se sella lo que ya hay si no se guardó nada de la sala (1 al entrar en un grupo que existe). */
   initialT?: number | null
-  apply: (changes: SyncChange[]) => void
+  /** `null` si ese estado aún no tenía esta sala (una cesta recién llegada). */
+  saved: () => Promise<SavedRecords | null>
+  apply: (delivery: Delivery) => void
+  /** Hay algo nuevo que guardar de la sala (`capture`). */
+  onDirty: () => void
   onStatus?: (status: SyncStatus) => void
   onGone?: (reason: GoneReason) => void
+  /** La fecha de este dispositivo o la de otro está muy mal: lo suyo no se puede ordenar. `mine`, si es la de este. */
+  onSkew?: (mine: boolean) => void
 }
 
 interface WireRecord {
@@ -31,16 +47,33 @@ interface WireRecord {
   s?: number
 }
 
-const PUT_CHUNK = 200
+type StoredReplica = ReplicaSnapshot & {
+  /** De qué miembro es: quien sale de una sala y vuelve a entrar empieza de cero. La 1.9 no lo apuntaba. */
+  member?: string
+}
+
+interface Sent {
+  key: string
+  version: number
+}
+
+const tag = ({ key, version }: Sent): string => `${key}#${version}`
+
+/** Un mensaje no pasa de aquí (el servidor corta a 1 MB) salvo que un solo registro ocupe más. */
+const PUT_CHARS = 600_000
+const PUT_RECORDS = 200
+/** Escribiendo una nota hay un cambio cada pocas letras: se sube como mucho cada tanto. */
+const NOTES_EVERY_MS = 2000
 const PING_MS = 25_000
-const SAVE_DELAY_MS = 600
 const MAX_BACKOFF_MS = 30_000
 /** Al volver a la app, si el socket no contesta en este rato se da por muerto (iOS los deja así al suspender). */
 const PONG_TIMEOUT_MS = 5000
 
 const storeKey = (room: string) => `tasks:sync:${room}`
+/** La hora del estado con el que se guardó la sala por última vez (`Replica.resume`). */
+const atKey = (room: string) => `${storeKey(room)}:at`
 
-export const forgetRoom = (room: string): Promise<void> => del(storeKey(room)).catch(() => undefined)
+export const forgetRoom = (room: string): Promise<void> => delMany([storeKey(room), atKey(room)]).catch(() => undefined)
 
 /**
  * Una sala abierta: la réplica de este dispositivo, cifrada hacia el servidor y conectada por WebSocket
@@ -50,61 +83,104 @@ export class RoomSync {
   private replica: Replica | null = null
   private keys: RoomKeys | null = null
   private socket: WebSocket | null = null
-  private records: ReadonlyMap<string, Fields> | null = null
+  /** El último estado pintado, en registros de esta sala, y hasta qué tanda recibida lleva. */
+  private seen: { records: ReadonlyMap<string, Fields>; rev: number } | null = null
+  private isDirty = false
   private status: SyncStatus = 'offline'
   private stopped = false
   private ready = false
   private backoff = 1000
   private retry: ReturnType<typeof setTimeout> | undefined
   private ping: ReturnType<typeof setInterval> | undefined
-  private saveTimer: ReturnType<typeof setTimeout> | undefined
   private pongTimer: ReturnType<typeof setTimeout> | undefined
+  private flushTimer: ReturnType<typeof setTimeout> | undefined
+  private notesAt = 0
   private putId = 0
-  private readonly inflight = new Map<number, { key: string; version: number }[]>()
+  private readonly inflight = new Map<number, Sent[]>()
+  /** Lo que el servidor no ha querido (no cabe): se vuelve a intentar en la próxima conexión o si cambia. */
+  private readonly refused = new Set<string>()
   private readonly ids = new Map<string, string>()
   /** Lo que llega se descifra en orden: una cola de promesas. */
   private queue: Promise<void> = Promise.resolve()
   private resetKeys: Set<string> | null = null
+  /** Hasta dónde se puede dar por leída la sala: justo antes de lo que no se pudo ordenar por su fecha. */
+  private readLimit = Infinity
+  /** Cuánto se separa el reloj de este dispositivo del del servidor. */
+  private skew = 0
 
   constructor(private readonly options: RoomSyncOptions) {}
 
   async start(): Promise<void> {
-    const snapshot = (await get<ReplicaSnapshot>(storeKey(this.options.link.room)).catch(() => undefined)) ?? null
-    this.keys = await roomKeys(this.options.link.key)
+    const { room, key, member } = this.options.link
+    const [saved, keys] = await Promise.all([this.options.saved(), roomKeys(key)])
+    const [stored, at] = await getMany<unknown>([storeKey(room), atKey(room)]).catch(() => [])
     if (this.stopped) return
-    this.replica = new Replica(snapshot, snapshot ? null : (this.options.initialT ?? null))
-    if (this.records) this.replica.local(this.records)
+    const snapshot = (stored as StoredReplica | undefined) ?? null
+    const isMine = snapshot !== null && (snapshot.member === undefined || snapshot.member === member)
+    this.keys = keys
+    this.replica = new Replica(isMine && saved ? snapshot : null, this.options.initialT ?? null)
+    if (isMine && saved) this.apply(this.replica.resume(saved.records, saved.savedAt, typeof at === 'number' ? at : null))
+    if (this.seen) this.look()
+    this.markDirty()
     window.addEventListener('online', this.wake)
     document.addEventListener('visibilitychange', this.onVisibility)
     this.connect()
   }
 
-  /** El estado ha cambiado: lo de aquí se sella y se sube. */
-  update(records: ReadonlyMap<string, Fields>): void {
-    this.records = records
-    if (!this.replica) return
-    if (this.replica.local(records)) {
-      this.scheduleSave()
-      this.flush()
-    }
+  /** El estado ha cambiado (lleva lo recibido hasta la tanda `rev`): lo de aquí se sella y se sube. */
+  update(records: ReadonlyMap<string, Fields>, rev: number): void {
+    this.seen = { records, rev }
+    if (this.replica && !this.stopped) this.look()
   }
 
-  /**
-   * `persist`: guardar lo que se sabe de la sala para la próxima vez. Al salir de ella (o si te echan) no: lo
-   * que hay se olvida y no debe quedar escrito después.
-   */
-  stop(persist = true): void {
-    const wasStopped = this.stopped
+  /** Lo que se guarda de la sala con el estado escrito a la hora `savedAt`. */
+  capture(savedAt: number): SavedEntry[] {
+    if (!this.replica || this.stopped) return []
+    const { room, member } = this.options.link
+    const at: SavedEntry = [atKey(room), savedAt]
+    if (!this.isDirty) return [at]
+    this.isDirty = false
+    const stored: StoredReplica = { ...this.replica.snapshot(), member }
+    return [[storeKey(room), stored], at]
+  }
+
+  /** No se pudo escribir lo de `capture`. */
+  saveFailed(): void {
+    this.isDirty = true
+  }
+
+  /** Lo que se sabe de la sala se guarda antes de parar, con `capture`. */
+  stop(): void {
     this.stopped = true
     clearTimeout(this.retry)
-    clearTimeout(this.saveTimer)
     clearTimeout(this.pongTimer)
+    clearTimeout(this.flushTimer)
     clearInterval(this.ping)
     window.removeEventListener('online', this.wake)
     document.removeEventListener('visibilitychange', this.onVisibility)
     this.socket?.close(1000)
     this.socket = null
-    if (persist && !wasStopped) void this.save(true)
+  }
+
+  private look() {
+    if (!this.replica || !this.seen) return
+    const { grew, fix } = this.replica.local(this.seen.records, this.seen.rev)
+    if (grew) {
+      this.markDirty()
+      this.flush()
+    }
+    this.apply(fix)
+  }
+
+  private apply(delivery: Delivery | null) {
+    if (!delivery) return
+    this.markDirty()
+    this.options.apply(delivery)
+  }
+
+  private markDirty() {
+    this.isDirty = true
+    this.options.onDirty()
   }
 
   private setStatus(status: SyncStatus) {
@@ -122,12 +198,13 @@ export class RoomSync {
 
   private readonly onVisibility = () => {
     if (document.visibilityState !== 'visible') {
-      void this.save()
+      this.flush(true)
       return
     }
     const socket = this.socket
     if (!socket) return this.wake()
-    if (socket.readyState !== WebSocket.OPEN) {
+    // Puede que se haya puesto bien la fecha en Ajustes: lo que no se pudo ordenar se vuelve a pedir.
+    if (socket.readyState !== WebSocket.OPEN || this.readLimit < Infinity) {
       socket.close()
       return
     }
@@ -141,6 +218,8 @@ export class RoomSync {
     if (this.stopped || !this.replica) return
     this.setStatus('connecting')
     this.ready = false
+    this.readLimit = Infinity
+    this.refused.clear()
     // Lo que llega hasta `ready` es ponerse al día: si el servidor dice que es la sala entera, hace falta.
     this.resetKeys = new Set()
     let socket: WebSocket
@@ -158,16 +237,17 @@ export class RoomSync {
     }
     socket.onmessage = (event) => {
       const raw = typeof event.data === 'string' ? event.data : ''
-      this.queue = this.queue.then(() => this.onMessage(raw)).catch(() => undefined)
+      this.queue = this.queue.then(() => this.onMessage(socket, raw)).catch(() => undefined)
     }
     socket.onclose = (event) => {
       if (this.socket !== socket) return
       this.socket = null
+      this.ready = false
       clearInterval(this.ping)
       clearTimeout(this.pongTimer)
       this.inflight.clear()
       if (event.code === 4001 || event.code === 4003 || event.code === 4004) {
-        this.stopped = true
+        this.stop()
         this.setStatus('offline')
         this.options.onGone?.(event.code === 4004 ? 'missing' : 'removed')
         return
@@ -186,63 +266,112 @@ export class RoomSync {
     this.backoff = Math.min(this.backoff * 2, MAX_BACKOFF_MS)
   }
 
-  private async onMessage(raw: string) {
+  private async onMessage(socket: WebSocket, raw: string) {
     let message: Record<string, unknown>
     try {
       message = JSON.parse(raw) as Record<string, unknown>
     } catch {
       return
     }
-    const replica = this.replica
-    if (!replica || this.stopped) return
-    if (message.t === 'pong') {
-      clearTimeout(this.pongTimer)
-      return
-    }
-    if (message.t === 'recs' && Array.isArray(message.recs)) {
-      const incoming = await this.open(message.recs as WireRecord[])
-      if (this.resetKeys) for (const stamped of incoming) this.resetKeys.add(stamped.key)
-      const changes = replica.receive(incoming)
-      if (typeof message.seq === 'number') replica.seq = Math.max(replica.seq, message.seq)
-      if (changes.length) this.options.apply(changes)
-      this.scheduleSave()
-      if (this.ready) this.flush()
-    } else if (message.t === 'ready') {
-      if (message.reset === true) replica.reset(this.resetKeys ?? new Set())
-      this.resetKeys = null
-      // Tras un reset el cursor es el del servidor aunque sea menor (una sala que perdió lo guardado).
-      if (typeof message.seq === 'number') replica.seq = message.reset === true ? message.seq : Math.max(replica.seq, message.seq)
-      this.ready = true
-      this.backoff = 1000
-      this.setStatus('online')
-      this.flush()
-    } else if (message.t === 'error' && typeof message.id === 'number') {
-      // El servidor no ha guardado ese lote. Uno mal formado no se reintenta (volvería a fallar igual); uno
-      // que no cabe (sala llena) se queda pendiente para la próxima vez.
-      const sent = this.inflight.get(message.id)
-      this.inflight.delete(message.id)
-      if (sent && message.status === 400) replica.ack(sent)
-      this.scheduleSave()
-    } else if (message.t === 'ack' && typeof message.id === 'number') {
-      const sent = this.inflight.get(message.id)
-      this.inflight.delete(message.id)
-      if (sent) replica.ack(sent)
-      if (typeof message.seq === 'number') replica.seq = Math.max(replica.seq, message.seq)
-      this.scheduleSave()
+    // De una conexión anterior: la nueva lo ha vuelto a pedir.
+    if (!this.replica || this.stopped || this.socket !== socket) return
+    switch (message.t) {
+      case 'pong':
+        clearTimeout(this.pongTimer)
+        return
+      case 'recs':
+        if (Array.isArray(message.recs)) await this.onRecords(message.recs as WireRecord[], message.seq)
+        return
+      case 'ready':
+        this.onReady(message)
+        return
+      case 'error':
+        if (typeof message.id === 'number') this.onRefused(message.id)
+        return
+      case 'ack':
+        if (typeof message.id === 'number') this.replica.ack(this.answered(message.id))
+        this.readUpTo(message.seq)
+        this.markDirty()
     }
   }
 
-  private async open(recs: readonly WireRecord[]): Promise<Stamped[]> {
+  private async onRecords(recs: readonly WireRecord[], seq: unknown) {
+    const { records, keys } = await this.open(recs)
+    const replica = this.replica
+    if (!replica || this.stopped) return
+    for (const key of keys) this.resetKeys?.add(key)
+    const delivery = replica.receive(records)
+    this.readUpTo(seq)
+    this.markDirty()
+    this.apply(delivery)
+    if (this.ready) this.flush()
+  }
+
+  private onReady(message: Record<string, unknown>) {
+    const replica = this.replica!
+    if (message.reset === true) {
+      replica.reset(this.resetKeys ?? new Set())
+      // El cursor pasa a ser el del servidor aunque sea menor (una sala que perdió lo guardado).
+      replica.seq = 0
+    }
+    this.resetKeys = null
+    this.readUpTo(message.seq)
+    this.skew = typeof message.now === 'number' ? Math.abs(message.now - Date.now()) : 0
+    this.ready = true
+    this.warnSkew()
+    this.backoff = 1000
+    this.setStatus('online')
+    this.markDirty()
+    this.flush()
+  }
+
+  /** Con la fecha muy mal no se sabe qué fue antes: o lo de este dispositivo o lo de otro no se puede mezclar. */
+  private warnSkew() {
+    const mine = this.skew > MAX_SKEW_MS
+    if (this.ready && (mine || this.readLimit < Infinity)) this.options.onSkew?.(mine)
+  }
+
+  private readUpTo(seq: unknown) {
+    if (this.replica && typeof seq === 'number') this.replica.seq = Math.max(this.replica.seq, Math.min(seq, this.readLimit))
+  }
+
+  private answered(id: number): Sent[] {
+    const sent = this.inflight.get(id) ?? []
+    this.inflight.delete(id)
+    return sent
+  }
+
+  /** El servidor no ha guardado un envío: se parte por la mitad hasta dar con lo que no quiere, y lo demás se sube. */
+  private onRefused(id: number) {
+    const sent = this.answered(id)
+    if (sent.length <= 1) {
+      for (const item of sent) this.refused.add(tag(item))
+      return
+    }
+    const half = Math.ceil(sent.length / 2)
+    for (const part of [sent.slice(0, half), sent.slice(half)]) this.post(new Set(part.map((item) => item.key)))
+  }
+
+  /** Lo descifrado que se puede mezclar, y las claves de todo lo que esta versión conoce. */
+  private async open(recs: readonly WireRecord[]): Promise<{ records: Stamped[]; keys: string[] }> {
     const keys = this.keys
-    if (!keys) return []
-    const out: Stamped[] = []
+    if (!keys) return { records: [], keys: [] }
+    const records: Stamped[] = []
+    const known: string[] = []
     for (const rec of recs) {
       if (!rec || typeof rec.k !== 'string' || typeof rec.v !== 'string') continue
       const stamped = parseStamped(await unseal(keys.enc, rec.v))
+      if (!stamped || !isKnownKey(stamped.key, this.options.scope)) continue
       // Un registro cuyo id no es el de su clave lógica no se acepta: alguien lo ha cambiado de sitio.
-      if (stamped && (await this.idOf(stamped.key)) === rec.k) out.push(stamped)
+      if ((await this.idOf(stamped.key)) !== rec.k) continue
+      known.push(stamped.key)
+      if (isAhead(stamped)) {
+        // Ganaría para siempre. No se da por leído: con la fecha corregida, se vuelve a pedir.
+        this.readLimit = Math.min(this.readLimit, typeof rec.s === 'number' ? rec.s - 1 : (this.replica?.seq ?? 0))
+        this.warnSkew()
+      } else records.push(stamped)
     }
-    return out
+    return { records, keys: known }
   }
 
   private async idOf(key: string): Promise<string> {
@@ -253,42 +382,65 @@ export class RoomSync {
     return id
   }
 
-  /** Sube lo pendiente que no está ya en camino. */
-  private flush() {
-    const replica = this.replica
-    const socket = this.socket
-    if (!replica || !socket || !this.ready || socket.readyState !== WebSocket.OPEN) return
-    const busy = new Set([...this.inflight.values()].flat().map((item) => `${item.key}#${item.version}`))
-    const pending = replica.pending().filter((item) => !busy.has(`${item.stamped.key}#${item.version}`))
-    if (!pending.length) return
-    this.queue = this.queue.then(() => this.send(socket, pending)).catch(() => undefined)
+  private flushSoon(delay: number) {
+    this.flushTimer ??= setTimeout(() => {
+      this.flushTimer = undefined
+      this.flush()
+    }, delay)
   }
 
-  private async send(socket: WebSocket, pending: ReturnType<Replica['pending']>) {
+  /** Sube lo pendiente que no está ya en camino; lo que es solo de notas espera un poco, salvo con `now`. */
+  private flush(now = false) {
+    if (!this.replica || !this.socket || !this.ready || this.socket.readyState !== WebSocket.OPEN) return
+    const wait = this.notesAt + NOTES_EVERY_MS - Date.now()
+    if (!now && wait > 0 && this.waiting().every((item) => isNewKind(item.stamped.key))) this.flushSoon(wait)
+    else this.post()
+  }
+
+  private waiting(): Outgoing[] {
+    const busy = new Set([...this.inflight.values()].flat().map(tag))
+    return (this.replica?.pending() ?? []).filter(({ stamped: { key }, version }) => {
+      const id = tag({ key, version })
+      return !busy.has(id) && !this.refused.has(id)
+    })
+  }
+
+  /** Manda lo pendiente (o solo `keys`). Se mira al llegarle el turno: lo que cambie mientras tanto va ya cambiado. */
+  private post(keys?: ReadonlySet<string>) {
+    this.queue = this.queue
+      .then(async () => {
+        const socket = this.socket
+        if (!socket || !this.ready) return
+        const pending = this.waiting()
+        await this.send(socket, keys ? pending.filter((item) => keys.has(item.stamped.key)) : pending)
+      })
+      .catch(() => undefined)
+  }
+
+  private async send(socket: WebSocket, pending: readonly Outgoing[]) {
     const keys = this.keys
     if (!keys) return
-    for (let at = 0; at < pending.length; at += PUT_CHUNK) {
-      const chunk = pending.slice(at, at + PUT_CHUNK)
-      const recs: WireRecord[] = []
-      for (const { stamped } of chunk) {
-        recs.push({ k: await this.idOf(stamped.key), v: await seal(keys.enc, stamped), d: isLive(stamped) ? 0 : 1 })
-      }
-      if (socket.readyState !== WebSocket.OPEN) return
+    let recs: WireRecord[] = []
+    let sent: Sent[] = []
+    let size = 0
+    const post = () => {
+      if (!recs.length || socket !== this.socket || socket.readyState !== WebSocket.OPEN) return
       const id = ++this.putId
-      this.inflight.set(id, chunk.map((item) => ({ key: item.stamped.key, version: item.version })))
+      this.inflight.set(id, sent)
       socket.send(JSON.stringify({ t: 'put', id, recs }))
+      recs = []
+      sent = []
+      size = 0
     }
-  }
-
-  private scheduleSave() {
-    if (this.stopped) return
-    clearTimeout(this.saveTimer)
-    this.saveTimer = setTimeout(() => void this.save(), SAVE_DELAY_MS)
-  }
-
-  private async save(final = false) {
-    clearTimeout(this.saveTimer)
-    if (!this.replica || (this.stopped && !final)) return
-    await set(storeKey(this.options.link.room), this.replica.snapshot()).catch(() => undefined)
+    for (const { stamped, version } of pending) {
+      const isNote = isNewKind(stamped.key)
+      if (isNote) this.notesAt = Date.now()
+      const v = await (isNote ? sealPacked : seal)(keys.enc, stamped)
+      if (recs.length >= PUT_RECORDS || size + v.length > PUT_CHARS) post()
+      recs.push({ k: await this.idOf(stamped.key), v, d: isLive(stamped) ? 0 : 1 })
+      sent.push({ key: stamped.key, version })
+      size += v.length
+    }
+    post()
   }
 }

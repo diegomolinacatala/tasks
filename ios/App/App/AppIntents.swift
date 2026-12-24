@@ -62,7 +62,27 @@ struct DictateTaskIntent: AppIntent {
 
     @MainActor
     func perform() async throws -> some IntentResult {
+        DictateOpener.open()
+        return .result()
+    }
+}
+
+/// Abrir escuchando, también desde el control del micrófono (`DictateIntent`), que corre aquí, en la app.
+enum DictateOpener {
+    static func open() {
         NativeActions.shared.post(["type": "dictate"])
+    }
+}
+
+/// Abre la app en una nota nueva con el teclado fuera: lo mismo que el acceso rápido del icono.
+struct NewNoteIntent: AppIntent {
+    static var title: LocalizedStringResource = "Nueva nota"
+    static var description = IntentDescription("Abre Tasks en una nota nueva, con el teclado listo para escribir.")
+    static var openAppWhenRun: Bool = true
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        NativeActions.shared.post(["type": "note"])
         return .result()
     }
 }
@@ -106,6 +126,12 @@ struct TasksShortcuts: AppShortcutsProvider {
             phrases: ["Dicta en \(.applicationName)"],
             shortTitle: "Dictar",
             systemImageName: "mic.fill"
+        )
+        AppShortcut(
+            intent: NewNoteIntent(),
+            phrases: ["Nueva nota en \(.applicationName)"],
+            shortTitle: "Nueva nota",
+            systemImageName: "square.and.pencil"
         )
         AppShortcut(
             intent: OpenWeekIntent(),

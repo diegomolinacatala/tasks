@@ -20,6 +20,13 @@ describe('parseNativeAction', () => {
     expect(parseNativeAction({ type: 'open', taskId: 't1' })).toEqual({ type: 'open', taskId: 't1' })
   })
 
+  test('una nota nueva, la que se toca en el widget o la lista', () => {
+    expect(parseNativeAction({ type: 'note' })).toEqual({ type: 'note' })
+    expect(parseNativeAction({ type: 'note', noteId: 'n1' })).toEqual({ type: 'note', noteId: 'n1' })
+    expect(parseNativeAction({ type: 'note', noteId: 'x'.repeat(101) })).toEqual({ type: 'note' })
+    expect(parseNativeAction({ type: 'notes' })).toEqual({ type: 'notes' })
+  })
+
   test('Siri o un atajo han apuntado algo sin abrir la app', () => {
     expect(parseNativeAction({ type: 'inbox' })).toEqual({ type: 'inbox' })
   })

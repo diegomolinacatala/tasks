@@ -38,7 +38,7 @@ async function room() {
 }
 
 describe('validar lo que llega', () => {
-  test('registros: clave de 22, valor base64url de 16 KB, d 0 o 1', () => {
+  test('registros: clave de 22, valor base64url (una nota larga cabe), d 0 o 1', () => {
     expect(parsePuts([rec(1), rec(2, 1)]).ok).toBe(true)
     expect(parsePuts(undefined)).toEqual({ ok: true, value: [] })
     expect(parsePuts({}).ok).toBe(false)
@@ -109,14 +109,14 @@ describe('socket', () => {
       ['ready', undefined, 1500, undefined],
     ])
     const later = await authed(1500)
-    expect(later.sent).toEqual([{ t: 'ready', seq: 1500 }])
+    expect(later.sent).toEqual([{ t: 'ready', seq: 1500, now: NOW }])
   })
 
   test('ready lleva reset si `since` no cuadra', async () => {
     const { core, authed } = await room()
     core.write([rec(1)], NOW)
     const socket = await authed(42)
-    expect(socket.sent.at(-1)).toEqual({ t: 'ready', seq: 1, reset: true })
+    expect(socket.sent.at(-1)).toEqual({ t: 'ready', seq: 1, now: NOW, reset: true })
     expect(socket.sent[0]).toMatchObject({ t: 'recs', recs: [{ k: key(1), s: 1 }] })
   })
 

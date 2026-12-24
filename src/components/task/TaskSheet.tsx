@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { shortTime } from '../../lib/date'
-import { asOf } from '../../lib/period'
+import { noteOfTask } from '../../lib/notes/list'
+import { openNote } from '../../lib/notes/open'
+import { summaryOf } from '../../lib/notes/text'
 import { useCurrentDay } from '../../hooks/useToday'
 import { useCopy } from '../../state/LanguageProvider'
 import { useAppState, useDispatch } from '../../state/StoreProvider'
@@ -13,6 +15,7 @@ import { useToast } from '../ui/Toast'
 import { DurationPicker } from './DurationPicker'
 import { ReminderPicker } from './ReminderPicker'
 import { SectionField, TimeField, WhenField } from './fields'
+import { changesOf, edited, followed, settled, startEdit } from './liveEdit'
 import { SnoozeBar } from './SnoozeBar'
 import { useTaskActions } from './useTaskActions'
 
@@ -28,6 +31,8 @@ const COPY = {
     normal: 'Normal',
     section: 'Sección',
     noSection: 'Sin sección',
+    note: 'Nota',
+    addNote: 'Añadir',
     hiddenTime: (time: string) => `Tiene hora (${time}): vuelve con el día.`,
     actions: 'Acciones',
     toRoutine: 'Convertir en rutina',
@@ -44,6 +49,8 @@ const COPY = {
     normal: 'Normal',
     section: 'Section',
     noSection: 'No section',
+    note: 'Note',
+    addNote: 'Add',
     hiddenTime: (time: string) => `It has a time (${time}): it comes back with the day.`,
     actions: 'Actions',
     toRoutine: 'Turn into a routine',
@@ -71,14 +78,15 @@ interface TaskSheetProps {
 export function TaskSheet({ taskId, fromNotification = false, onClose, onMakeRoutine, onRelocated }: TaskSheetProps) {
   const state = useAppState()
   const dispatch = useDispatch()
-  const { remove, setImportance, toggle } = useTaskActions()
+  const { remove, reopen, setImportance, toggle } = useTaskActions()
   const toast = useToast()
   const copy = useCopy(COPY)
   const today = useCurrentDay()
   const task = findTask(state, taskId)
   // Se conserva la última tarea para poder animar el cierre del panel.
   const [shown, setShown] = useState<Task | null>(task)
-  const [title, setTitle] = useState(task?.title ?? '')
+  const [edit, setEdit] = useState(() => startEdit({ title: task?.title ?? '' }))
+  const { title } = edit.value
   // Sección e importancia van plegadas en una fila con su valor: casi nunca se tocan.
   const [sectionOpen, setSectionOpen] = useState(false)
   const [importanceOpen, setImportanceOpen] = useState(false)
@@ -87,14 +95,17 @@ export function TaskSheet({ taskId, fromNotification = false, onClose, onMakeRou
   useEffect(() => {
     if (!task) return
     setShown(task)
-    setTitle(task.title)
+    setEdit(startEdit({ title: task.title }))
     setSectionOpen(false)
     setImportanceOpen(false)
     origin.current = { date: task.date, sectionId: task.sectionId }
   }, [task?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (task) setShown(task)
+    if (!task) return
+    setShown(task)
+    // Si le han cambiado el nombre en otro dispositivo, se ve, salvo que se esté escribiendo aquí.
+    setEdit((current) => followed(current, { title: task.title }))
   }, [task])
 
   // Un id que ya no existe (la tarea se borró desde otro sitio) no debe quedarse guardado: el panel se
@@ -119,9 +130,10 @@ export function TaskSheet({ taskId, fromNotification = false, onClose, onMakeRou
   const sectionName = shown.sectionId ? state.sections.find((section) => section.id === shown.sectionId)?.name : undefined
 
   const commitTitle = () => {
-    if (task && title.trim() && title !== task.title) {
-      dispatch({ type: 'task/rename', id: task.id, title })
-    }
+    const changed = changesOf(edit).title
+    if (!task || !changed?.trim()) return
+    dispatch({ type: 'task/rename', id: task.id, title: changed })
+    setEdit(settled(edit, { title: changed }))
   }
 
   const close = () => {
@@ -141,7 +153,7 @@ export function TaskSheet({ taskId, fromNotification = false, onClose, onMakeRou
     commitTitle()
     toggle(task.id)
     onClose()
-    toast({ message: copy.done(title.trim() || task.title), actionLabel: copy.undo, onAction: () => toggle(task.id) })
+    toast({ message: copy.done(title.trim() || task.title), actionLabel: copy.undo, onAction: () => reopen(task.id) })
   }
 
   const moveTo = (date: IsoDate | null) => {
@@ -154,6 +166,16 @@ export function TaskSheet({ taskId, fromNotification = false, onClose, onMakeRou
 
   const setTime = (time: string | null) => {
     if (task) dispatch({ type: 'task/setTime', id: task.id, time })
+  }
+
+  const note = noteOfTask(state.notes, shown.id)
+  const summary = note && summaryOf(note)
+
+  /** La nota de la tarea, o una nueva con su nombre. Al volver de ella, este panel sigue aquí. */
+  const editNote = () => {
+    if (!task) return
+    commitTitle()
+    openNote(note ? { id: note.id, fromTask: task.id } : { taskId: task.id, title: title.trim() || task.title, fromTask: task.id })
   }
 
   return (
@@ -177,7 +199,7 @@ export function TaskSheet({ taskId, fromNotification = false, onClose, onMakeRou
           rows={1}
           value={title}
           // Un título no tiene líneas: Intro suelta el teclado (y lo pegado con saltos se aplana).
-          onChange={(event) => setTitle(event.target.value.replace(/\n+/g, ' '))}
+          onChange={(event) => setEdit(edited(edit, { title: event.target.value.replace(/\n+/g, ' ') }))}
           onKeyDown={(event) => {
             if (event.key === 'Enter') {
               event.preventDefault()
@@ -212,7 +234,7 @@ export function TaskSheet({ taskId, fromNotification = false, onClose, onMakeRou
       )}
 
       <ReminderPicker
-        task={asOf(shown, today)}
+        task={shown}
         onAdd={(reminder) => task && dispatch({ type: 'reminder/add', taskId: task.id, reminder })}
         onRemove={(reminderId) => task && dispatch({ type: 'reminder/remove', taskId: task.id, reminderId })}
         onHereRadius={(reminderId, radius) => task && dispatch({ type: 'reminder/here', taskId: task.id, reminderId, radius })}
@@ -242,6 +264,13 @@ export function TaskSheet({ taskId, fromNotification = false, onClose, onMakeRou
           <IconChevronRight size={16} />
         </button>
       )}
+
+      <button type="button" className="sheet__row sheet__fold" onClick={editNote}>
+        <span className="sheet__fold-label">{copy.note}</span>
+        {/* El título suele ser el de la tarea: dice más lo que se escribió debajo. */}
+        <span className="sheet__fold-value">{summary ? summary.snippet || summary.title : copy.addNote}</span>
+        <IconChevronRight size={16} />
+      </button>
 
       <p className="sheet__title">{copy.actions}</p>
       <button

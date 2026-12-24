@@ -549,6 +549,27 @@ enum WidgetDates {
         return shortTime(String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0), text.language)
     }
 
+    /** `19:40` hoy, `Ayer`, `Martes` esta semana, `15/10/26` antes (`noteDate` en `src/lib/notes/list.ts`). */
+    static func noteDate(_ millis: Double, now: Date, text: WidgetText) -> String {
+        let date = Date(timeIntervalSince1970: millis / 1000)
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        if days <= 0 {
+            let parts = calendar.dateComponents([.hour, .minute], from: date)
+            return shortTime(String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0), text.language)
+        }
+        if days == 1 { return text.yesterday }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.locale = Locale(identifier: text.language == .en ? "en_US" : "es")
+        formatter.timeZone = .current
+        if days < 7 {
+            formatter.dateFormat = "EEEE"
+            return formatter.string(from: date).capitalized
+        }
+        formatter.dateFormat = text.language == .en ? "M/d/yy" : "d/M/yy"
+        return formatter.string(from: date)
+    }
+
     /** `Ayer` o `14 sept` · `Yesterday` o `Sep 14`. */
     static func overdue(_ date: String, today: String, text: WidgetText) -> String {
         guard let day = isoFormatter.date(from: date) else { return "" }

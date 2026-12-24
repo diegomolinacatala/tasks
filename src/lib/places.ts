@@ -1,4 +1,5 @@
 import type { AppState, IsoDate, Place, PlaceLocation, PlaceTrigger, ReminderDraft, ShoppingState, Task } from '../types'
+import { clip, oneLine } from './clip'
 import { language, pick } from './i18n'
 import { compareNames } from './order'
 import { fold } from './normalize'
@@ -32,7 +33,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 /** Nombre comparable: sin tildes, mayúsculas, espacios de más ni artículo delante. */
 export const placeKey = (name: string) => fold(name).replace(/\s+/g, ' ').trim().replace(ARTICLE, '')
 
-export const cleanPlaceName = (name: string) => name.replace(/\s+/g, ' ').trim().slice(0, MAX_PLACE_NAME)
+export const cleanPlaceName = (name: string): string => oneLine(name, MAX_PLACE_NAME)
 
 /** El nombre y los otros nombres de un lugar. */
 export const placeNames = (place: Pick<Place, 'name' | 'aliases'>): string[] => [place.name, ...place.aliases]
@@ -170,7 +171,7 @@ function normalizeLocation(raw: unknown): PlaceLocation | null {
   const { lat, lng, address } = raw
   if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) return null
   if (Math.abs(lat) > 90 || Math.abs(lng) > 180) return null
-  return { lat, lng, address: typeof address === 'string' ? address.trim().slice(0, MAX_ADDRESS) : '' }
+  return { lat, lng, address: typeof address === 'string' ? clip(address.trim(), MAX_ADDRESS) : '' }
 }
 
 /** Lugar saneado desde datos externos (backup, almacenamiento). */

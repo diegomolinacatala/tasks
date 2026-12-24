@@ -71,6 +71,13 @@ struct WidgetText {
     let nothingInbox: String
     let newInboxTask: String
     let sampleInbox: [String]
+    // Notas
+    let notesName: String
+    let notesDescription: String
+    let notesCaps: String
+    let noNotes: String
+    let newNote: String
+    let sampleNotes: [(String, String)]
     // El micrófono
     let dictateName: String
     let dictateDescription: String
@@ -127,6 +134,19 @@ struct WidgetText {
         nothingInbox: "Nada sin fecha.",
         newInboxTask: "Nueva tarea en la Bandeja",
         sampleInbox: ["Renovar el pasaporte", "Regalo para Carlota", "Llamar al fontanero", "Leer «Sapiens»"],
+        notesName: "Notas",
+        notesDescription: "Tus últimas notas y una nueva a un toque.",
+        notesCaps: "NOTAS",
+        noNotes: "Sin notas.",
+        newNote: "Nueva nota",
+        sampleNotes: [
+            ("Viaje a Lisboa", "Del 5 al 8 de febrero, con Carlota"),
+            ("Tarta de queso de Sarita", "500 g de queso crema, 4 huevos"),
+            ("Ideas para el salón", "Lámpara de pie junto al sofá"),
+            ("Libros pendientes", "Los que recomendó Miguel"),
+            ("Reunión con Jorge", "Fechas de la obra"),
+            ("Regalos", "Aitana, Victor, Xoxi"),
+        ],
         dictateName: "Dictar",
         dictateDescription: "Un toque y Tasks te escucha: di la tarea y listo.",
         dictate: "Dictar una tarea",
@@ -178,6 +198,19 @@ struct WidgetText {
         nothingInbox: "Nothing without a date.",
         newInboxTask: "New task in Inbox",
         sampleInbox: ["Renew the passport", "Gift for Carlota", "Call the plumber", "Read “Sapiens”"],
+        notesName: "Notes",
+        notesDescription: "Your latest notes, and a new one in one tap.",
+        notesCaps: "NOTES",
+        noNotes: "No notes.",
+        newNote: "New note",
+        sampleNotes: [
+            ("Trip to Lisbon", "February 5 to 8, with Carlota"),
+            ("Sarita’s cheesecake", "18 oz cream cheese, 4 eggs"),
+            ("Living room ideas", "Floor lamp next to the sofa"),
+            ("Books to read", "The ones Miguel recommended"),
+            ("Meeting with Jorge", "Dates for the works"),
+            ("Gifts", "Aitana, Victor, Xoxi"),
+        ],
         dictateName: "Dictate",
         dictateDescription: "One tap and Tasks listens: say the task and you’re done.",
         dictate: "Dictate a task",

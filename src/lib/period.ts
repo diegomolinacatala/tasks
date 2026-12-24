@@ -42,6 +42,13 @@ export function cleanUntil(date: IsoDate | null, until: unknown): IsoDate | null
 }
 
 /**
+ * Dónde se verá la tarea si se lleva a ese día. No siempre es ese: un plazo en marcha va con hoy aunque se
+ * suelte en uno de sus días ya pasados.
+ */
+export const landingDay = (task: Pick<Task, 'date' | 'until' | 'done' | 'completedAt'>, date: IsoDate, today: IsoDate): IsoDate =>
+  shownDay({ ...task, date, until: cleanUntil(date, task.until) }, today) ?? date
+
+/**
  * La tarea como si fuera solo de ese día: cada día del plazo es un día más de la tarea, con su hora
  * y sus avisos. Para los avisos y el horario.
  */
@@ -188,6 +195,39 @@ export function dayOnOrAfter(from: IsoDate, day: number, month?: number): IsoDat
     if (iso >= from) return iso
   }
   return null
+}
+
+/** El último día con ese número hasta `to` (incluido); con `month` (1–12), además de ese mes. */
+function dayOnOrBefore(to: IsoDate, day: number, month?: number): IsoDate | null {
+  const [year = 0, last = 1] = to.split('-').map(Number)
+  for (let back = 0; back < 14; back++) {
+    const first = new Date(year, last - 1 - back, 1)
+    const iso = dayOnOrAfter(`${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, '0')}-01`, day, month)
+    if (iso && iso <= to) return iso
+  }
+  return null
+}
+
+/** Un día dicho en un plazo: su número y, si se dice, su mes (1–12). */
+export interface SaidDay {
+  day: number
+  month?: number
+}
+
+/**
+ * "Del 5 al 9", "del 28 al 3 de octubre" (ese 28 es de septiembre). Dicho cuando ya ha empezado ("del 21 al 24 de
+ * diciembre", el 23), es el que está en curso, desde hoy, y no el del año que viene.
+ */
+export function daysRange(today: IsoDate, from: SaidDay, to: SaidDay): DayRange | null {
+  const previous = to.month && ((to.month + 10) % 12) + 1
+  const startMonth = from.month ?? (from.day > to.day ? previous : to.month)
+  const end = dayOnOrAfter(today, to.day, to.month)
+  const begun = end && dayOnOrBefore(end, from.day, startMonth)
+  // Sin mes, "del 28 al 3" es el que viene aunque hoy sea día 1.
+  const isTold = from.month !== undefined || to.month !== undefined || from.day <= to.day
+  if (begun && begun <= today && isTold && between(begun, end)) return between(today, end)
+  const start = dayOnOrAfter(today, from.day, startMonth)
+  return between(start, start && dayOnOrAfter(start, to.day, to.month))
 }
 
 /** La tarea tal como cuenta hoy: con plazo y pendiente, como si fuera de hoy (su hora y sus avisos). */

@@ -1,0 +1,533 @@
+/* ── La nota abierta ───────────────────────────────────────────────────────────────────────────
+   Encima de lo que se estuviera viendo, del alto que deja libre el teclado (`NoteStage`). */
+
+.note-stage {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 100%;
+  z-index: 50;
+  /* `clip`, no `hidden`: iOS desplaza lo `hidden` al enfocar algo que aún está entrando. Por abajo sí asoma */
+  overflow-x: clip;
+}
+
+.note-stage__scrim {
+  position: absolute;
+  inset: 0;
+  background: var(--scrim);
+  opacity: 0;
+}
+
+.note-page {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  box-shadow: -12px 0 32px rgba(27, 37, 64, 0.1);
+  /* De lado no hay scroll: desde el borde, el dedo se lleva la nota (`NoteStage`) */
+  touch-action: pan-y pinch-zoom;
+}
+
+/* El teclado de iOS deja ver lo que tiene detrás: que sea la nota (seguida de su barra) y no la lista de debajo */
+.note-page::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 60vh;
+  background: var(--bg-elev);
+}
+
+.note-page:focus {
+  outline: none;
+}
+
+.note-stage.is-rising .note-page {
+  animation: note-rise var(--dur-3) var(--ease-out);
+}
+
+@keyframes note-rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+
+/* ── Cabecera ─────────────────────────────────────────────────────────────────────────────── */
+
+.note-page__bar {
+  position: relative;
+  z-index: 3;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: calc(var(--safe-t) + 52px);
+  padding: var(--safe-t) 8px 0 4px;
+}
+
+.note-page__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 12px 0 4px;
+  border-radius: var(--r-full);
+  color: var(--accent);
+  font-size: 16px;
+  transition: opacity var(--dur-1) var(--ease);
+}
+
+.note-page__back:active,
+.note-page__done:active {
+  opacity: 0.5;
+}
+
+.note-page__actions {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+}
+
+.note-page__icon {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-full);
+  color: var(--accent);
+  transition: background var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
+}
+
+.note-page__icon:active {
+  background: var(--accent-dim);
+}
+
+.note-page__icon:disabled {
+  opacity: 0.35;
+}
+
+.note-page__done {
+  min-height: 44px;
+  padding: 0 10px 0 8px;
+  color: var(--accent);
+  font-size: 16px;
+  font-weight: 600;
+  animation: app-fade var(--dur-2) var(--ease);
+}
+
+/* ── El papel ─────────────────────────────────────────────────────────────────────────────── */
+
+.note-page__scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.note-page__date {
+  flex: none;
+  align-self: center;
+  min-height: 32px;
+  padding: 0 16px;
+  font-size: var(--fs-xs);
+  letter-spacing: 0.01em;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.note-page__trashed {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 4px 20px 8px;
+  padding: 2px 4px 2px 14px;
+  border-radius: var(--r-sm);
+  background: var(--danger-dim);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+}
+
+.note-page__trashed button {
+  min-height: 40px;
+  padding: 0 12px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* La tarea a la que acompaña, como una etiqueta cosida arriba */
+.note-task {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 20px 10px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-md);
+  background: var(--bg-elev);
+}
+
+.note-task .row__check {
+  margin-top: 0;
+}
+
+.note-task__open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-height: 46px;
+  padding: 12px 0;
+  text-align: left;
+}
+
+.note-task__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-md);
+}
+
+.note-task__when {
+  flex: none;
+  font-size: var(--fs-xs);
+  color: var(--text-3);
+}
+
+.note-task.is-done .note-task__title {
+  color: var(--text-3);
+  text-decoration: line-through;
+}
+
+/* ── Botones ──────────────────────────────────────────────────────────────────────────────── */
+
+/* Escribir una nota: abajo a la derecha, como en el iPhone */
+.note-fab {
+  position: absolute;
+  right: 20px;
+  bottom: calc(var(--safe-b) + 18px);
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: var(--r-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  box-shadow: var(--shadow-card), inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform var(--dur-1) var(--ease);
+}
+
+.note-fab:active {
+  transform: scale(0.92);
+}
+
+.note-tools {
+  flex: none;
+  border-top: 1px solid var(--line-2);
+  background: var(--bg-elev);
+  -webkit-user-select: none;
+  user-select: none;
+  animation: note-tools-in var(--dur-2) var(--ease-out);
+}
+
+@keyframes note-tools-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+.note-tools__row {
+  display: flex;
+  align-items: center;
+  height: 46px;
+  padding: 0 8px;
+}
+
+.note-tools__gap {
+  flex: 1;
+}
+
+.note-tool {
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  height: 42px;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
+}
+
+.note-tool:active {
+  background: var(--bg-press);
+}
+
+.note-tool.is-on {
+  background: var(--accent-dim);
+  color: var(--accent);
+}
+
+.note-tool:disabled {
+  opacity: 0.28;
+}
+
+.note-tool--aa {
+  font-family: var(--font-serif);
+  font-size: 20px;
+}
+
+.note-tool--bold {
+  font-weight: 700;
+}
+
+.note-tool--italic {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 17px;
+}
+
+.note-tool--underline span {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.note-tool--strike span {
+  text-decoration: line-through;
+}
+
+/* «Aa»: cada estilo escrito en su propia letra */
+.note-format {
+  border-bottom: 1px solid var(--line);
+}
+
+.note-format__kinds {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 48px;
+  padding: 0 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.note-format__kinds::-webkit-scrollbar {
+  display: none;
+}
+
+.note-kind {
+  flex: none;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: var(--r-sm);
+  color: var(--text);
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+
+.note-kind:active {
+  background: var(--bg-press);
+}
+
+.note-kind.is-on {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.note-kind--title {
+  font-family: var(--font-serif);
+  font-size: 21px;
+}
+
+.note-kind--heading {
+  font-family: var(--font-serif);
+  font-size: 17px;
+}
+
+.note-kind--subheading {
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.note-kind--body {
+  font-size: 15px;
+}
+
+.note-kind--mono {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  font-size: 14px;
+}
+
+.note-format__row {
+  display: flex;
+  gap: 8px;
+  padding: 0 8px 6px;
+}
+
+/* Los dos grupos se reparten el ancho: caben enteros también en un iPhone pequeño */
+.note-format__group {
+  flex: 6 1 0;
+  display: flex;
+  border-radius: var(--r-sm);
+  background: var(--bg-elev-2);
+}
+
+.note-format__group + .note-format__group {
+  flex-grow: 4;
+}
+
+.note-format__group .note-tool {
+  flex: 1;
+  min-width: 0;
+  height: 40px;
+}
+
+/* ── Opciones ─────────────────────────────────────────────────────────────────────────────── */
+
+.note-menu__tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.note-menu__tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 74px;
+  border-radius: var(--r-md);
+  background: var(--bg-elev-2);
+  color: var(--text);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  transition: background var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
+}
+
+.note-menu__tile svg {
+  color: var(--accent);
+}
+
+.note-menu__tile:active {
+  background: var(--bg-press);
+  transform: scale(0.97);
+}
+
+.note-menu__tile.is-on {
+  background: var(--accent-dim);
+}
+
+.note-menu__tile--danger,
+.note-menu__tile--danger svg {
+  color: var(--danger);
+}
+
+.note-folder__remove {
+  margin-top: var(--sp-3);
+}
+
+/* ── En un ordenador, a la derecha de la lista ────────────────────────────────────────────── */
+
+.note-stage.is-inline {
+  position: relative;
+  grid-column: 2 / -1;
+  grid-row: 2;
+  height: auto;
+  min-height: 0;
+  z-index: 1;
+}
+
+.note-stage.is-empty {
+  display: grid;
+  place-items: center;
+  font-family: var(--font-serif);
+  font-size: var(--fs-lg);
+  font-style: italic;
+  color: var(--text-3);
+}
+
+.note-stage.is-inline .note-page {
+  box-shadow: none;
+}
+
+.note-stage.is-inline .note-page::after {
+  content: none;
+}
+
+.note-stage.is-inline .note-page__bar {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-height: 52px;
+  padding-top: 0;
+}
+
+.note-tools.is-inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 5px 110px 5px 12px;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  animation: none;
+}
+
+.note-tools.is-inline .note-format {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  border-bottom: 0;
+}
+
+.note-tools.is-inline .note-format__kinds,
+.note-tools.is-inline .note-tools__row {
+  height: 42px;
+  padding: 0;
+}
+
+.note-tools.is-inline .note-format__row {
+  padding: 0;
+}
+
+.note-tools.is-inline .note-format__group {
+  flex: none;
+}
+
+.note-tools.is-inline .note-format__group .note-tool {
+  min-width: 36px;
+}
+
+.note-tools.is-inline .note-tools__gap {
+  display: none;
+}
+
+.note-stage.is-inline .note-page__scroll > * {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+@media (hover: hover) {
+  .note-tool:not(:disabled):hover,
+  .note-kind:not(.is-on):hover,
+  .note-page__icon:not(:disabled):hover {
+    background: var(--bg-press);
+  }
+}

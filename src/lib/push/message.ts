@@ -1,3 +1,5 @@
+import { clip } from '../clip'
+
 /** Lo que muestra la notificación. Viaja cifrado; ver `crypto.ts`. */
 export interface NotificationContent {
   /** `null` = aviso general (resumen diario): abre la app sin tarea concreta. */
@@ -27,11 +29,11 @@ export const fallbackContent = (english: boolean): NotificationContent => ({
   badge: null,
 })
 
-const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text)
+const shorten = (text: string, max: number) => (text.length > max ? `${clip(text, max - 1)}…` : text)
 
 /** Recorta para no pasarse del tamaño que admite el servidor. */
 export function contentOf(input: NotificationContent): NotificationContent {
-  return { ...input, title: clip(input.title, MAX_TITLE), body: clip(input.body, MAX_BODY) }
+  return { ...input, title: shorten(input.title, MAX_TITLE), body: shorten(input.body, MAX_BODY) }
 }
 
 export function parseContent(raw: unknown): NotificationContent | null {

@@ -28,7 +28,8 @@ const keyOf = (item: DueItem): ItemKey => ({ deviceId: item.deviceId, id: item.i
 
 export async function runDue(deps: Deps): Promise<RunSummary> {
   const now = deps.now()
-  const due = await deps.store.dueItems(now + LOOKAHEAD_MS, MAX_PER_RUN)
+  const until = now + LOOKAHEAD_MS
+  const due = await deps.store.dueItems(until, MAX_PER_RUN)
 
   const late = due.filter((item) => item.at < now - LATE_MS)
   const ready = due.filter((item) => item.at >= now - LATE_MS)
@@ -45,9 +46,9 @@ export async function runDue(deps: Deps): Promise<RunSummary> {
   const exhausted = failed.filter((item) => item.attempts + 1 >= MAX_ATTEMPTS)
   const retrying = failed.filter((item) => item.attempts + 1 < MAX_ATTEMPTS)
 
-  await deps.store.deleteItems([...late, ...finished, ...exhausted].map(keyOf))
+  await deps.store.deleteItems([...late, ...finished, ...exhausted].map(keyOf), until)
   // El reintento se aplaza en la propia fila: así no retiene la alarma de los avisos que vienen detrás.
-  await deps.store.bumpAttempts(retrying.map(keyOf), now + RETRY_DELAY_MS)
+  await deps.store.bumpAttempts(retrying.map(keyOf), now + RETRY_DELAY_MS, until)
   await deps.store.deleteDevices([...goneDevices])
   await deps.store.deleteStaleDevices(now - STALE_DEVICE_MS)
 

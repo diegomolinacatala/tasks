@@ -133,9 +133,12 @@ describe('cestas compartidas', () => {
     expect(back.baskets[0]!.placeId).toBe('p1')
   })
 
-  it('lo que llega a una cesta no pasa del tope', () => {
+  it('de una cesta llena solo se deja lo comprado hace más tiempo, nunca lo pendiente', () => {
     const state = run([{ type: 'basket/add', basket }])
-    const changes = Array.from({ length: 450 }, (_, i) => ({ key: `i:x${i}`, value: { name: `Cosa ${i}`, qty: null, done: false, order: i, createdAt: 1, doneAt: null } }))
-    expect(applySync(state, link.room, changes).baskets[0]!.items).toHaveLength(400)
+    const item = (i: number, done: boolean) => ({ key: `i:${done ? 'c' : 'p'}${i}`, value: { name: `Cosa ${i}`, qty: null, done, order: i, createdAt: 1, doneAt: done ? i : null } })
+    const changes = [...Array.from({ length: 250 }, (_, i) => item(i, true)), ...Array.from({ length: 260 }, (_, i) => item(i, false))]
+    const { items } = applySync(state, link.room, changes).baskets[0]!
+    expect(items.filter((entry) => !entry.done)).toHaveLength(260)
+    expect(items.filter((entry) => entry.done).map((entry) => entry.doneAt)).toEqual(Array.from({ length: 200 }, (_, i) => i + 50))
   })
 })

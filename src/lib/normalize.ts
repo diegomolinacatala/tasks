@@ -15,11 +15,20 @@ export interface NormalizedText {
 const ACCENTS: Record<string, string> = { á: 'a', à: 'a', ä: 'a', é: 'e', è: 'e', í: 'i', ó: 'o', ú: 'u', ü: 'u', ñ: 'n', '’': "'" }
 
 const NUMBER_WORDS: Record<string, string> = {
+  'cincuenta y cinco': '55',
   'cuarenta y cinco': '45',
+  'treinta y cinco': '35',
+  'treinta y uno': '31',
+  'treinta y un': '31',
+  veintinueve: '29',
+  veintiocho: '28',
+  veintisiete: '27',
+  veintiseis: '26',
   veinticinco: '25',
   veintitres: '23',
   veintidos: '22',
   veintiuno: '21',
+  veintiun: '21',
   diecinueve: '19',
   dieciocho: '18',
   diecisiete: '17',

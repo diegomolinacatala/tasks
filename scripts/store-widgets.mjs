@@ -123,10 +123,10 @@ export function lockScreenRoutines({ date, title, detail, emoji, pending }) {
     </div>`
   const check = `<span style="position:relative;font:700 22px Inter;color:#fff">✓</span>`
   return `
-    <div style="width:372px;padding:22px 20px 24px;border-radius:30px;background:linear-gradient(170deg,#2b3654,#141b2e 70%);box-shadow:0 30px 70px rgba(0,0,0,.4)">
+    <div style="width:384px;padding:22px 16px 24px;border-radius:30px;background:linear-gradient(170deg,#2b3654,#141b2e 70%);box-shadow:0 30px 70px rgba(0,0,0,.4)">
       <div style="text-align:center;font:500 15px Inter;color:rgba(255,255,255,.8)">${date}</div>
       <div style="text-align:center;font:600 76px/1 Inter;letter-spacing:-.03em;color:#fff;margin-top:2px">9:41</div>
-      <div style="display:flex;gap:12px;align-items:center;margin-top:18px">
+      <div style="display:flex;gap:10px;align-items:center;margin-top:18px">
         ${ring(1, check)}
         ${ring(0, lockEmoji(pending, 25))}
         <div style="flex:1;min-width:0;display:flex;gap:9px;align-items:center;height:64px;padding:0 12px;border-radius:18px;background:rgba(255,255,255,.14)">

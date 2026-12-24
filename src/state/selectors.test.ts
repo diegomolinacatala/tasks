@@ -11,6 +11,7 @@ import {
   progressOf,
   sortedSections,
   tasksOn,
+  untimedGroupsFor,
 } from './selectors'
 
 const TODAY = '2026-09-11'
@@ -46,6 +47,8 @@ const state: AppState = {
   sections: [section('s2', 1), section('s1', 0)],
   places: [],
   routines: [],
+  notes: [],
+  noteFolders: [],
   shopping: { items: [], history: [], placeId: null },
   baskets: [],
   collapsed: { overdue: false, backlog: false, routines: false },
@@ -83,6 +86,18 @@ describe('groupsFor', () => {
     expect(groups[0]!.tasks.map((t) => t.id)).toEqual(['a', 'b', 'done'])
     expect(groups[1]!.tasks.map((t) => t.id)).toEqual(['work'])
     expect(groups[2]!.tasks).toEqual([])
+  })
+
+  test('lo de una sección que ya no existe se ve en la raíz: nada del día se queda sin sitio', () => {
+    // La sección se borró en otro dispositivo mientras en este se le añadía algo.
+    const orphan: AppState = {
+      ...state,
+      tasks: [...state.tasks, task({ id: 'huerfana', order: 2, sectionId: 'borrada' }), task({ id: 'con-hora', time: '10:00', sectionId: 'borrada' })],
+    }
+    const groups = groupsFor(orphan, TODAY, TODAY)
+    expect(groups[0]!.tasks.map((t) => t.id)).toEqual(['a', 'con-hora', 'b', 'huerfana', 'done'])
+    expect(groups.flatMap((group) => group.tasks)).toHaveLength(tasksOn(orphan, TODAY, TODAY).length)
+    expect(untimedGroupsFor(orphan, TODAY, TODAY)[0]!.tasks.map((t) => t.id)).toEqual(['a', 'b', 'huerfana', 'done'])
   })
 })
 

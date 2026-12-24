@@ -1,7 +1,8 @@
-import type { RoomLink, SharedBasket, ShoppingState } from '../types'
-import { normalizeShopping } from './shopping'
+import type { AppState, RoomLink, SharedBasket, ShoppingState } from '../types'
+import { oneLine } from './clip'
+import { normalizeShopping, pendingCount } from './shopping'
 
-/** Cestas compartidas como mucho: son pestañas en un popover, no una lista sin fin. */
+/** Las que se pueden crear o a las que unirse: son pestañas en un popover. Lo que ya se tiene no se corta nunca. */
 export const MAX_BASKETS = 12
 export const MAX_BASKET_NAME = 30
 
@@ -16,7 +17,7 @@ export const isRoomId = (value: unknown): value is string => typeof value === 's
 export const isRoomKey = (value: unknown): value is string => typeof value === 'string' && KEY.test(value)
 
 export const cleanBasketName = (raw: unknown): string =>
-  typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim().slice(0, MAX_BASKET_NAME) : ''
+  typeof raw === 'string' ? oneLine(raw, MAX_BASKET_NAME) : ''
 
 export function normalizeRoomLink(raw: unknown): RoomLink | null {
   if (!isObject(raw)) return null
@@ -27,7 +28,7 @@ export function normalizeRoomLink(raw: unknown): RoomLink | null {
 }
 
 /** Una cesta compartida saneada; `null` si le faltan sus credenciales (sin ellas no es de nadie). */
-export function normalizeBasket(raw: unknown, placeIds: ReadonlySet<string>): SharedBasket | null {
+export function normalizeBasket(raw: unknown, placeIds: Pick<ReadonlySet<string>, 'has'>): SharedBasket | null {
   if (!isObject(raw)) return null
   const link = normalizeRoomLink(raw.link)
   if (!link || raw.id !== link.room) return null
@@ -43,7 +44,7 @@ export function normalizeBasket(raw: unknown, placeIds: ReadonlySet<string>): Sh
   }
 }
 
-export function normalizeBaskets(raw: unknown, placeIds: ReadonlySet<string>): SharedBasket[] {
+export function normalizeBaskets(raw: unknown, placeIds: Pick<ReadonlySet<string>, 'has'>): SharedBasket[] {
   if (!Array.isArray(raw)) return []
   const seen = new Set<string>()
   return raw
@@ -53,7 +54,6 @@ export function normalizeBaskets(raw: unknown, placeIds: ReadonlySet<string>): S
       seen.add(basket.id)
       return true
     })
-    .slice(0, MAX_BASKETS)
 }
 
 /** La cesta como `ShoppingState`, para reutilizar la lógica de la propia. */
@@ -68,3 +68,26 @@ export const sortedBaskets = (baskets: readonly SharedBasket[]): SharedBasket[] 
 
 export const nextBasketOrder = (baskets: readonly SharedBasket[]): number =>
   baskets.reduce((max, basket) => Math.max(max, basket.order + 1), 0)
+
+/** Una cesta que avisa en una tienda. */
+export interface BasketAt {
+  /** `null`, la propia. */
+  id: string | null
+  name: string | null
+  pending: number
+}
+
+/**
+ * Las cestas que abre el aviso de una tienda: las que avisan allí y tienen algo pendiente, la propia primero. Si ya lo
+ * han comprado todo (otro de la cesta, con el aviso aún en la pantalla), la primera que avise allí.
+ */
+export function basketsAt({ shopping, baskets }: Pick<AppState, 'shopping' | 'baskets'>, placeId: string | null): BasketAt[] {
+  if (placeId === null) return []
+  const own: BasketAt[] = shopping.placeId === placeId ? [{ id: null, name: null, pending: pendingCount(shopping.items) }] : []
+  const shared = sortedBaskets(baskets)
+    .filter((basket) => basket.placeId === placeId)
+    .map(({ id, name, items }) => ({ id, name, pending: pendingCount(items) }))
+  const all = [...own, ...shared]
+  const waiting = all.filter((basket) => basket.pending > 0)
+  return waiting.length ? waiting : all.slice(0, 1)
+}

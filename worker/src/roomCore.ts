@@ -7,7 +7,12 @@ const HOUR_MS = 60 * 60 * 1000
 const DAY_MS = 24 * HOUR_MS
 
 export const PAGE_SIZE = 1000
+/** Una página va en un mensaje de socket, que no puede pasar de 1 MB. */
+export const PAGE_CHARS = 700_000
 export const MAX_RECORDS = 20_000
+/** Miles de notas largas. A partir de aquí la sala solo admite lo pequeño: las tareas siguen su curso. */
+export const MAX_ROOM_BYTES = 100 * 1024 * 1024
+export const SMALL_VALUE_CHARS = 16 * 1024
 export const MAX_MEMBERS = 50
 export const MAX_LIVE_INVITES = 20
 export const TOMBSTONE_KEEP_MS = 180 * DAY_MS
@@ -181,15 +186,13 @@ export class RoomCore {
     return { kicked: target.id, destroyed: false }
   }
 
-  /** Lo posterior a `since`, de `PAGE_SIZE` en `PAGE_SIZE`. Quien venga de antes de lo podado (o de un `seq` que no existe) recibe todo con `reset`. */
+  /** Lo posterior a `since`, por páginas (`PAGE_SIZE` registros, `PAGE_CHARS`). Quien venga de antes de lo podado (o de un `seq` que no existe) recibe todo con `reset`. */
   read(since: number): Page {
     const meta = this.requireMeta()
     const reset = since > 0 && (since < meta.floor || since > meta.seq)
-    const rows = this.store.recordsAfter(reset ? 0 : since, PAGE_SIZE + 1)
-    const more = rows.length > PAGE_SIZE
-    const page = more ? rows.slice(0, PAGE_SIZE) : rows
-    const last = page[page.length - 1]
-    return { recs: page.map(out), seq: more && last ? last.s : meta.seq, more, reset }
+    const { rows, more } = this.store.recordsAfter(reset ? 0 : since, PAGE_SIZE, PAGE_CHARS)
+    const last = rows[rows.length - 1]
+    return { recs: rows.map(out), seq: more && last ? last.s : meta.seq, more, reset }
   }
 
   write(recs: readonly RecordInput[], now: number): Written {
@@ -203,6 +206,8 @@ export class RoomCore {
     }
     const fresh = [...latest.keys()].filter((k) => !this.store.hasRecord(k)).length
     if (meta.count + fresh > MAX_RECORDS) throw new HttpError(507, 'la sala está llena')
+    const isLarge = [...latest.values()].some((rec) => rec.v.length > SMALL_VALUE_CHARS)
+    if (isLarge && this.store.size() > MAX_ROOM_BYTES) throw new HttpError(507, 'la sala ocupa demasiado')
     let seq = meta.seq
     const written = [...latest.values()].map((rec) => {
       seq += 1

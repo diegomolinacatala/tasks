@@ -1,6 +1,7 @@
-import type { HerePoint, Place, Reminder, ReminderDraft, Task } from '../types'
+import type { HerePoint, IsoDate, Place, Reminder, ReminderDraft, Task } from '../types'
 import { addDays, isoOfInstant, relativeLabel, shortTime, timeOfInstant, toInstant } from './date'
 import { language, pick } from './i18n'
+import { hasPeriod, onDay, periodDays } from './period'
 import { hereAlive, placeReminderLabel } from './places'
 
 export const MAX_REMINDERS = 20
@@ -48,9 +49,33 @@ export function taskInstant(task: Task): number | null {
 /** Cuándo suena un recordatorio. `null` = sin instante (un `before` sin fecha u hora, o un lugar). */
 export function resolveAt(task: Task, reminder: ReminderDraft): number | null {
   if (reminder.kind === 'at') return reminder.at
-  if (reminder.kind === 'place' || reminder.kind === 'here') return null
-  const base = taskInstant(task)
-  return base === null ? null : base - reminder.minutes * MINUTE
+  if (reminder.kind === 'place' || reminder.kind === 'here' || !task.date || !task.time) return null
+  const { minutes } = reminder
+  // "1 día antes" es la víspera a la misma hora del reloj, aunque esa noche cambie la hora.
+  if (minutes % DAY_MIN === 0) return toInstant(addDays(task.date, -minutes / DAY_MIN), task.time)
+  return toInstant(task.date, task.time) - minutes * MINUTE
+}
+
+/**
+ * Los días de un plazo cuyo aviso relativo puede sonar aún, `count` como mucho: el "1 día antes" de hoy sonó
+ * ayer, así que se empieza por el de mañana. El primero puede haber pasado ya hoy: falta mirar la hora.
+ */
+export const ringDays = (task: Task, minutes: number, now: number, count: number): IsoDate[] =>
+  periodDays(task, addDays(isoOfInstant(now), Math.floor(minutes / DAY_MIN)), count)
+
+/** Con tres días a la vista hay siempre uno que aún no ha sonado, si quedan. */
+const NEXT_RING_DAYS = 3
+
+/**
+ * Cuándo vuelve a sonar un recordatorio a partir de `now`. Con plazo, uno relativo vale para cada día que
+ * quede: pasada la hora de hoy, el siguiente es el de mañana.
+ */
+export function nextFire(task: Task, reminder: ReminderDraft, now: number): number | null {
+  const times =
+    reminder.kind === 'before' && hasPeriod(task)
+      ? ringDays(task, reminder.minutes, now, NEXT_RING_DAYS).map((day) => resolveAt(onDay(task, day), reminder))
+      : [resolveAt(task, reminder)]
+  return times.find((at) => at !== null && at > now) ?? null
 }
 
 /** Una tarea solo lleva un "al alejarme": da igual el radio. */
@@ -64,11 +89,9 @@ export function sameReminder(a: ReminderDraft, b: ReminderDraft): boolean {
 export const isPending = (task: Task, reminder: ReminderDraft, now: number): boolean => {
   if (task.done) return false
   if (reminder.kind === 'place' || reminder.kind === 'here') return true
-  const at = resolveAt(task, reminder)
-  return at !== null && at > now
+  return nextFire(task, reminder, now) !== null
 }
 
-/** Próximo aviso pendiente de la tarea. */
 export type ReminderIssue = 'no-time' | 'past' | 'no-place' | 'phone-only'
 
 /**
@@ -92,16 +115,15 @@ export function reminderIssue(
     return hereAlive(reminder.since, now) ? null : 'past'
   }
   if (reminder.kind === 'before' && taskInstant(task) === null) return 'no-time'
-  const at = resolveAt(task, reminder)
-  return at !== null && at > now ? null : 'past'
+  return nextFire(task, reminder, now) === null ? 'past' : null
 }
 
+/** Próximo aviso pendiente de la tarea. */
 export function nextReminderAt(task: Task, now: number): number | null {
   if (task.done) return null
   return task.reminders.reduce<number | null>((next, reminder) => {
-    const at = resolveAt(task, reminder)
-    if (at === null || at <= now) return next
-    return next === null || at < next ? at : next
+    const at = nextFire(task, reminder, now)
+    return at !== null && (next === null || at < next) ? at : next
   }, null)
 }
 
@@ -112,9 +134,12 @@ export function withReminder(task: Task, draft: ReminderDraft, id: string): Task
   return { ...task, reminders: [...task.reminders, { ...draft, id }] }
 }
 
+/** Un aviso a una hora fija que ya pasó: no volverá a sonar. */
+export const hasRung = (reminder: ReminderDraft, now: number): boolean => reminder.kind === 'at' && reminder.at <= now
+
 /** Posponer: descarta los `at` que ya sonaron y programa uno nuevo. */
 export function snoozed(task: Task, at: number, now: number, id: string): Task {
-  const kept = task.reminders.filter((reminder) => reminder.kind !== 'at' || reminder.at > now)
+  const kept = task.reminders.filter((reminder) => !hasRung(reminder, now))
   return withReminder({ ...task, reminders: kept }, { kind: 'at', at }, id)
 }
 

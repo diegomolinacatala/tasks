@@ -108,16 +108,19 @@ export function bestStreak(routine: Pick<Routine, 'days' | 'done'>, today: IsoDa
 
 /**
  * De los días que tocaban en los últimos `days` (hoy incluido solo si ya está hecha), qué parte se
- * hizo, de 0 a 1. `null` si en ese tiempo no tocaba ninguno. Los días antes de crearla no cuentan.
+ * hizo, de 0 a 1. `null` si en ese tiempo no tocaba ninguno. Se cuenta desde que se creó o, si se marcaron
+ * a mano días de antes (una rutina rehecha), desde el primero.
  */
 export function completionRate(routine: Pick<Routine, 'days' | 'done' | 'createdAt'>, today: IsoDate, days = 30): number | null {
   const done = new Set(routine.done)
+  const [first] = routine.done
   const created = createdOn(routine)
+  const from = first && first < created ? first : created
   let due = 0
   let hits = 0
   for (let offset = 0; offset < days; offset++) {
     const day = addDays(today, -offset)
-    if (day < created && !done.has(day)) break
+    if (day < from) break
     if (!isDue(routine, day) || (day === today && !done.has(day))) continue
     due++
     if (done.has(day)) hits++

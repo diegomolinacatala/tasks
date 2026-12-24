@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import type { ShoppingItem, ShoppingMemory } from '../types'
 import {
+  MAX_SHOPPING_ITEMS,
   MAX_SHOPPING_MEMORY,
+  capHistory,
+  capItems,
   findItem,
   itemLabel,
   normalizeShopping,
@@ -104,6 +107,29 @@ describe('normalizeShopping', () => {
       placeId: 'm',
     })
     expect(normalizeShopping(raw).placeId).toBeNull()
+  })
+})
+
+describe('los topes de una cesta', () => {
+  test('lo pendiente no se corta: sobra lo comprado más viejo', () => {
+    const bought = Array.from({ length: MAX_SHOPPING_ITEMS + 10 }, (_, index) => item({ id: `c${index}`, done: true, doneAt: index }))
+    const added = item({ id: 'recién añadido', order: 999 })
+    const kept = capItems([...bought, added])
+    expect(kept).toContain(added)
+    expect(kept.filter(({ done }) => done)).toHaveLength(MAX_SHOPPING_ITEMS)
+    expect(kept[0]!.id).toBe('c10')
+  })
+
+  test('de otras compras se olvida lo menos comprado y más viejo, venga en el orden que venga', () => {
+    const memory = (name: string, count: number, at: number): ShoppingMemory => ({ name, count, at })
+    const usual = Array.from({ length: MAX_SHOPPING_MEMORY - 1 }, (_, index) => memory(`Habitual ${index}`, 5, index))
+    const [old, recent] = [memory('Vieja', 1, 1), memory('Reciente', 1, 2)]
+    for (const history of [[old, recent, ...usual], [...usual, recent, old]]) {
+      const names = capHistory(history).map(({ name }) => name)
+      expect(names).toHaveLength(MAX_SHOPPING_MEMORY)
+      expect(names).toContain('Reciente')
+      expect(names).not.toContain('Vieja')
+    }
   })
 })
 

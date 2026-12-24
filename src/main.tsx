@@ -4,6 +4,7 @@ import { registerSW } from 'virtual:pwa-register'
 import { App } from './App'
 import { CalendarProvider } from './components/calendar/CalendarProvider'
 import { PlaceEditorProvider } from './components/places/PlaceEditor'
+import { NotedTasksProvider } from './components/task/notedTasks'
 import { PushProvider } from './components/push/PushProvider'
 import { ToastProvider } from './components/ui/Toast'
 import { SyncProvider } from './components/sync/SyncProvider'
@@ -35,9 +36,11 @@ createRoot(container).render(
           <CalendarProvider>
             <Suspense fallback={null}>
               <Notifications>
-                <PlaceEditorProvider>
-                  <App />
-                </PlaceEditorProvider>
+                <NotedTasksProvider>
+                  <PlaceEditorProvider>
+                    <App />
+                  </PlaceEditorProvider>
+                </NotedTasksProvider>
               </Notifications>
             </Suspense>
           </CalendarProvider>

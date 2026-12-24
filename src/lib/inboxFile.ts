@@ -1,4 +1,5 @@
 import type { AppState, IsoDate, ReminderDraft } from '../types'
+import { oneLine } from './clip'
 import { isValidTime, toIso } from './date'
 import { normalizeDuration } from './duration'
 import { cleanUntil } from './period'
@@ -69,13 +70,13 @@ function parseReminder(raw: unknown): ReminderDraft[] {
 
 function parsePlace(raw: unknown): InboxPlace[] {
   if (!isObject(raw) || !isId(raw.id) || typeof raw.name !== 'string') return []
-  const name = raw.name.replace(/\s+/g, ' ').trim().slice(0, MAX_PLACE_NAME)
+  const name = oneLine(raw.name, MAX_PLACE_NAME)
   return name ? [{ id: raw.id, name }] : []
 }
 
 function parseTask(raw: unknown): InboxTask[] {
   if (!isObject(raw) || !isId(raw.id) || typeof raw.title !== 'string') return []
-  const title = raw.title.replace(/\s+/g, ' ').trim().slice(0, MAX_TITLE)
+  const title = oneLine(raw.title, MAX_TITLE)
   if (!title) return []
   const reminders = Array.isArray(raw.reminders) ? raw.reminders.flatMap(parseReminder).slice(0, MAX_REMINDERS) : []
   const date = isRealDate(raw.date) ? raw.date : null
@@ -110,7 +111,7 @@ function parseEntry(raw: unknown): InboxEntry[] {
   if (!isObject(raw) || !isId(raw.id) || typeof raw.createdAt !== 'number' || !Number.isFinite(raw.createdAt)) return []
   const places = Array.isArray(raw.places) ? raw.places.flatMap(parsePlace) : []
   const tasks = Array.isArray(raw.tasks) ? raw.tasks.flatMap(parseTask).slice(0, MAX_TASKS_PER_ENTRY) : []
-  const text = typeof raw.text === 'string' ? raw.text.replace(/\s+/g, ' ').trim().slice(0, MAX_TEXT) : ''
+  const text = typeof raw.text === 'string' ? oneLine(raw.text, MAX_TEXT) : ''
   const move = parseMove(raw.move)
   const ask = parseAsk(raw.ask)
   const entry: InboxEntry = { id: raw.id, createdAt: raw.createdAt, places, tasks }

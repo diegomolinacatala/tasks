@@ -3,12 +3,14 @@ import type { ReactNode } from 'react'
 import type { CalendarEvent, CalendarInfo, CalendarStatus, DayEvents, EventWindow } from '../../lib/calendar'
 import { addedCalendars, eventWindow, eventsOfDay, windowCovers } from '../../lib/calendar'
 import { fromIso, todayIso } from '../../lib/date'
+import { isNative } from '../../lib/platform'
 import type { CalendarSource } from '../../lib/platform/calendar'
 import { calendarSource, showsCalendar } from '../../lib/platform/calendar'
 import { useCopy } from '../../state/LanguageProvider'
 import { useAppState, useDispatch } from '../../state/StoreProvider'
 import type { IsoDate } from '../../types'
 import { useToast } from '../ui/Toast'
+import { rememberCalendarWanted, takeCalendarWanted } from './wanted'
 
 /** Varios cambios seguidos del calendario (una cuenta que se sincroniza) se leen una sola vez. */
 const CHANGE_DEBOUNCE_MS = 350
@@ -28,6 +30,8 @@ export interface CalendarApi {
   watch: (day: IsoDate) => void
   /** Pide el permiso y, si se concede, enciende el calendario. */
   connect: () => Promise<CalendarStatus>
+  /** Abre los Ajustes del iPhone. Sin permiso se va a darlo: si al volver está concedido, el calendario se enciende solo. */
+  openSettings: () => void
   /** Vuelve a leer calendarios y eventos ya (tras crear el «Tasks»: EventKit no avisa de lo que hace uno mismo). */
   refresh: () => void
   open: (event: CalendarEvent) => void
@@ -53,6 +57,7 @@ const INACTIVE: CalendarApi = {
   revision: 0,
   watch: () => undefined,
   connect: async () => 'denied',
+  openSettings: () => undefined,
   refresh: () => undefined,
   open: () => undefined,
   move: async () => 'failed',
@@ -126,6 +131,11 @@ function LiveCalendar({ children }: { children: ReactNode }) {
     }
   }, [source])
 
+  // El permiso llega de los Ajustes del iPhone y se abrieron para darlo. Apagado a propósito no hay marca: sigue apagado.
+  useEffect(() => {
+    if (status === 'granted' && takeCalendarWanted()) dispatch({ type: 'settings/calendar', enabled: true })
+  }, [status, dispatch])
+
   // Los calendarios, también con el calendario apagado (Ajustes los enseña para elegir).
   useEffect(() => {
     if (!source || status !== 'granted') return
@@ -174,6 +184,12 @@ function LiveCalendar({ children }: { children: ReactNode }) {
     return result
   }, [source, dispatch])
 
+  const openSettings = useCallback(() => {
+    if (!isNative) return
+    if (status === 'denied') rememberCalendarWanted()
+    void import('../../lib/platform/native').then(({ TasksNative }) => TasksNative.openSettings())
+  }, [status])
+
   const open = useCallback((event: CalendarEvent) => void source?.open(event).catch(() => undefined), [source])
   const refresh = useCallback(() => setRevision((count) => count + 1), [])
 
@@ -193,8 +209,8 @@ function LiveCalendar({ children }: { children: ReactNode }) {
   )
 
   const value = useMemo<CalendarApi>(
-    () => ({ available: true, status, active, calendars, events: active ? events : [], revision, watch, connect, refresh, open, move, source }),
-    [status, active, calendars, events, revision, watch, connect, refresh, open, move, source],
+    () => ({ available: true, status, active, calendars, events: active ? events : [], revision, watch, connect, openSettings, refresh, open, move, source }),
+    [status, active, calendars, events, revision, watch, connect, openSettings, refresh, open, move, source],
   )
 
   return <CalendarContext.Provider value={value}>{children}</CalendarContext.Provider>

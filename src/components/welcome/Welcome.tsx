@@ -23,6 +23,7 @@ import { DetailsScene } from './DetailsScene'
 import { DictateScene } from './DictateScene'
 import { LinkScene } from './LinkScene'
 import { MonthScene } from './MonthScene'
+import { NotesScene } from './NotesScene'
 import { PlacesScene } from './PlacesScene'
 import { RoutineScene } from './RoutineScene'
 import { SharedScene } from './SharedScene'
@@ -76,6 +77,7 @@ const PLATES: readonly FeaturePlate[] = [
   { id: 'month', Scene: MonthScene },
   { id: 'routine', Scene: RoutineScene },
   { id: 'basket', Scene: BasketScene },
+  { id: 'notes', Scene: NotesScene },
   // Vincular y las cestas compartidas van por el servidor: sin él, no existen.
   ...(SYNC ? [{ id: 'link' as const, Scene: LinkScene }, { id: 'shared' as const, Scene: SharedScene }] : []),
   // Los avisos por lugar solo existen en el iPhone (y en local).
@@ -115,6 +117,11 @@ const COPY = {
         kicker: 'La cesta',
         title: 'La compra, aparte.',
         text: '«Pan, leche y 2 kg de arroz» son tres filas. Tócalas en la tienda y repite lo de siempre de un toque.',
+      },
+      notes: {
+        kicker: 'Notas',
+        title: 'Para todo lo demás.',
+        text: 'Títulos, listas y casillas, como en una libreta. El botón marcado pasa la línea a tus tareas, con su día y su hora.',
       },
       link: {
         kicker: 'En tu ordenador',
@@ -160,7 +167,7 @@ const COPY = {
     newsLabel: 'Novedades de Tasks',
     welcomeLabel: 'Bienvenida a Tasks',
     newsLine: 'Hay novedades: pruébalas con el dedo.',
-    tagline: ['Tareas, rutinas y lugares.', `Todo se queda en tu ${device ?? 'dispositivo'}, sin cuentas.`],
+    tagline: ['Tareas, notas y rutinas.', `Todo se queda en tu ${device ?? 'dispositivo'}, sin cuentas.`],
     edition: 'Edición',
     index: 'Lo que vas a probar',
     seeNew: 'Ver lo nuevo',
@@ -196,6 +203,11 @@ const COPY = {
         kicker: 'Basket',
         title: 'Groceries, on the side.',
         text: '“Bread, milk and 2 kg of rice” becomes three rows. Tap them at the store and add the usual with one tap.',
+      },
+      notes: {
+        kicker: 'Notes',
+        title: 'For everything else.',
+        text: 'Titles, lists and checkboxes, like a notebook. The highlighted button turns the line into a task, with its day and time.',
       },
       link: {
         kicker: 'On your computer',
@@ -241,7 +253,7 @@ const COPY = {
     newsLabel: 'What’s new in Tasks',
     welcomeLabel: 'Welcome to Tasks',
     newsLine: 'Something new to try with your finger.',
-    tagline: ['Tasks, routines and places.', `Everything stays on your ${device ?? 'device'}, no accounts.`],
+    tagline: ['Tasks, notes and routines.', `Everything stays on your ${device ?? 'device'}, no accounts.`],
     edition: 'Edition',
     index: 'What you will try',
     seeNew: 'See what’s new',
@@ -256,7 +268,7 @@ const COPY = {
 } as const
 
 /** Las láminas se numeran según salen: tras una actualización, lo nuevo empieza en I. */
-const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
+const NUMERALS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI']
 /** La versión de la app que se enseña en la portada de novedades (`Edición 1.8`): la PWA no tiene número. */
 const EDITION = isNative && typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : ''
 
@@ -267,7 +279,7 @@ const EXIT_MS = 420
  * La bienvenida de la primera vez (y de Ajustes → «Ver la bienvenida»): una portada con la señal, que
  * toma el relevo de la pantalla de arranque sin que se note, y unas láminas que no explican la app
  * sino que dejan usarla: escribir una frase, desplegar sus detalles, deslizar una fila, desplegar el
- * mes, tachar una rutina.
+ * mes, tachar una rutina, pasar una línea de una nota a las tareas.
  * Tras una actualización sale igual, con la portada de novedades y solo las láminas nuevas.
  * Nada obliga: se avanza con el botón, se vuelve atrás y «Saltar» está siempre a mano.
  */

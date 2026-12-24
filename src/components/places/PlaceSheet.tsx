@@ -6,8 +6,9 @@ import { haptic } from '../../lib/platform/feedback'
 import { pickOnMap } from '../../lib/platform/mapPicker'
 import { useCopy } from '../../state/LanguageProvider'
 import { useAppState, useDispatch } from '../../state/StoreProvider'
-import type { PlaceLocation, Reminder } from '../../types'
+import type { Place, PlaceLocation, Reminder } from '../../types'
 import { TaskRow } from '../task/TaskRow'
+import { changesOf, edited, followed, startEdit } from '../task/liveEdit'
 import { requestOpenTask } from '../task/rowActions'
 import { useTaskActions } from '../task/useTaskActions'
 import { IconChevronRight, IconExpand, IconLocate, IconMap, IconPin, IconPlace, IconSearch, IconTrash } from '../ui/Icons'
@@ -27,6 +28,8 @@ export interface PlaceRequest {
   name?: string
   /** Dónde está uno nuevo, si ya se eligió (en el mapa de la pestaña Lugares). */
   location?: PlaceLocation
+  /** El radio que ya se le había elegido a uno nuevo ("Volver" a uno descartado). */
+  radius?: number
   onSaved?: (placeId: string) => void
 }
 
@@ -36,6 +39,8 @@ interface Draft {
   location: PlaceLocation | null
   radius: number
 }
+
+const draftOf = ({ name, aliases, location, radius }: Place): Draft => ({ name, aliases, location, radius })
 
 interface PlaceSheetProps {
   request: PlaceRequest | null
@@ -142,8 +147,8 @@ const mapSpan = (radius: number) => Math.max(160, radius * 3.2)
 /**
  * Crear o editar un lugar. Uno nuevo empieza por dónde está (el buscador con el teclado, el mapa o la
  * ubicación actual) y, con eso, pide el nombre y se crea con el botón del pie; cerrar el panel lo
- * descarta (con "Volver" en el aviso). Uno existente guarda los cambios al cerrar: si el nombre quedó
- * vacío, conserva el que tenía.
+ * descarta (con "Volver" en el aviso). Uno existente guarda al cerrar lo que se haya cambiado: si el nombre
+ * quedó vacío, conserva el que tenía.
  */
 export function PlaceSheet({ request, onClose }: PlaceSheetProps) {
   const state = useAppState()
@@ -155,7 +160,8 @@ export function PlaceSheet({ request, onClose }: PlaceSheetProps) {
   // Se conserva la última petición para animar el cierre sin que cambie el contenido.
   const [shown, setShown] = useState<PlaceRequest | null>(request)
   const place = shown?.placeId ? (state.places.find((item) => item.id === shown.placeId) ?? null) : null
-  const [draft, setDraft] = useState<Draft>({ name: '', aliases: [], location: null, radius: DEFAULT_RADIUS })
+  const [edit, setEdit] = useState(() => startEdit<Draft>({ name: '', aliases: [], location: null, radius: DEFAULT_RADIUS }))
+  const draft = edit.value
   const [query, setQuery] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [locating, setLocating] = useState(false)
@@ -181,42 +187,49 @@ export function PlaceSheet({ request, onClose }: PlaceSheetProps) {
     if (!request) return
     setShown(request)
     const current = request.placeId ? state.places.find((item) => item.id === request.placeId) : undefined
-    const name = current?.name ?? request.name ?? ''
-    const location = current?.location ?? request.location ?? null
-    setDraft({ name, aliases: current?.aliases ?? [], location, radius: current?.radius ?? DEFAULT_RADIUS })
+    const { name = '', location = null, radius = DEFAULT_RADIUS } = request
+    const opened = current ? draftOf(current) : { name, aliases: [], location, radius }
+    setEdit(startEdit(opened))
     // Sin ubicación todavía, se busca directamente por el nombre.
-    setQuery(location ? '' : name)
+    setQuery(opened.location ? '' : opened.name)
     setConfirming(false)
     setChanging(false)
     setAliasesOpen(false)
   }, [request]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Lo que cambie en otro dispositivo se ve aquí, salvo lo que ya se haya tocado.
+  useEffect(() => {
+    if (place) setEdit((current) => followed(current, draftOf(place)))
+  }, [place])
 
   // Un lugar que ya no existe (se borró desde otro sitio) no deja un panel vacío abierto.
   useEffect(() => {
     if (request?.placeId && !state.places.some((item) => item.id === request.placeId)) onClose()
   }, [request, state.places, onClose])
 
-  const update = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }))
+  const update = (patch: Partial<Draft>) => setEdit((current) => edited(current, patch))
 
   const warnUnlocated = (id: string, name: string) => {
     if (draft.location) return
     toast({ message: copy.unlocated(name), actionLabel: copy.locateIt, onAction: () => openPlace({ placeId: id }) })
   }
 
-  /** Cerrar: uno existente guarda lo que haya; uno nuevo se descarta (con "Volver" por si no era eso). */
+  /** Cerrar: uno existente guarda lo cambiado; uno nuevo se descarta (con "Volver" por si no era eso). */
   const close = () => {
     if (!request) return onClose()
     if (place) {
+      const { name: typed, ...rest } = changesOf(edit)
       // Sin nombre se conserva el que tenía: borrarlo para reescribirlo no debe perder el resto.
-      const wanted = cleanPlaceName(draft.name)
+      const wanted = typed === undefined ? '' : cleanPlaceName(typed)
       const clash = wanted ? findPlace(state.places, wanted) : null
-      const name = wanted && !(clash && clash.id !== place.id) ? wanted : place.name
-      if (clash && clash.id !== place.id) toast({ message: copy.clash(wanted) })
-      dispatch({ type: 'place/update', id: place.id, name, aliases: draft.aliases, location: draft.location, radius: draft.radius })
+      const taken = clash !== null && clash.id !== place.id
+      if (taken) toast({ message: copy.clash(wanted) })
+      const patch = { ...rest, ...(wanted && !taken ? { name: wanted } : {}) }
+      if (Object.keys(patch).length) dispatch({ type: 'place/update', id: place.id, ...patch })
       request.onSaved?.(place.id)
-      warnUnlocated(place.id, name)
+      warnUnlocated(place.id, wanted && !taken ? wanted : place.name)
     } else if (draft.name.trim() || draft.location) {
-      const again: PlaceRequest = { ...request, name: draft.name, ...(draft.location ? { location: draft.location } : {}) }
+      const again: PlaceRequest = { ...request, name: draft.name, radius: draft.radius, ...(draft.location ? { location: draft.location } : {}) }
       toast({ message: copy.discarded, actionLabel: copy.back, onAction: () => openPlace(again) })
     }
     onClose()
@@ -242,16 +255,23 @@ export function PlaceSheet({ request, onClose }: PlaceSheetProps) {
     onClose()
   }
 
+  // La posición y el mapa tardan: si al volver ya hay otro panel (o ninguno), lo elegido no es suyo.
+  const latest = useRef(request)
+  latest.current = request
+
   const pickCurrentLocation = async () => {
+    const asked = request
     setLocating(true)
     try {
       const { TasksNative } = await import('../../lib/platform/native')
       const { lat, lng } = await TasksNative.currentPosition()
+      if (latest.current !== asked) return
       update({ location: { lat, lng, address: '' } })
       setQuery('')
       setChanging(false)
       haptic('success')
     } catch {
+      if (latest.current !== asked) return
       toast({
         message: copy.noPermission,
         actionLabel: copy.settings,
@@ -268,6 +288,7 @@ export function PlaceSheet({ request, onClose }: PlaceSheetProps) {
     // Un doble toque no abre dos mapas.
     if (mapOpen.current) return
     mapOpen.current = true
+    const asked = request
     const others = state.places.flatMap((item) =>
       item.id !== place?.id && item.location ? [{ name: item.name, lat: item.location.lat, lng: item.location.lng, radius: item.radius }] : [],
     )
@@ -281,9 +302,9 @@ export function PlaceSheet({ request, onClose }: PlaceSheetProps) {
         radius: draft.radius,
         places: others,
       })
-      if (!picked) return
+      if (!picked || latest.current !== asked) return
       // Un comercio tocado en el mapa da también el nombre, si aún no tiene.
-      setDraft((current) => ({ ...current, location: picked.location, name: current.name.trim() ? current.name : (picked.name ?? '') }))
+      setEdit((current) => edited(current, { location: picked.location, ...(current.value.name.trim() ? {} : { name: picked.name ?? '' }) }))
       setQuery('')
       setChanging(false)
     } catch {

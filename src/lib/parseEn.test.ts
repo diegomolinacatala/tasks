@@ -10,7 +10,11 @@ import { parseRoutine } from './repeat'
 const NOW = toInstant('2026-09-11', '10:00')
 const MINUTE = 60_000
 
+// Miércoles 23 de diciembre de 2026, 12:00: a mediodía y con el año a punto de acabar.
+const XMAS = toInstant('2026-12-23', '12:00')
+
 const parse = (input: string, now = NOW, places: readonly Place[] | null = []) => parseTask(input, now, places)
+const literal = (title: string) => ({ title, date: null, time: null, duration: null, reminders: [], label: null })
 
 beforeAll(() => {
   provideEnglish(englishParser)
@@ -72,6 +76,77 @@ describe('days', () => {
     ['dentist saturday the 26th', '2026-09-26'],
   ])('date: «%s»', (input, date) => {
     expect(parse(input)).toMatchObject({ title: 'dentist', date })
+  })
+
+  test.each(['buy 1/2 gallon of milk', '3/4 of a cup of sugar', '1/2 dozen eggs', 'run 1/2 marathon', 'read 2/3 of the book', 'gym open 24/7'])(
+    'a fraction is not a date: «%s»',
+    (input) => {
+      expect(parse(input)).toEqual(literal(input))
+    },
+  )
+
+  test('and a date that looks like one is', () => {
+    expect(parse('dentist 1/2 at 10')).toMatchObject({ title: 'dentist', date: '2027-01-02' })
+    expect(parse('buy tickets 3/4')).toMatchObject({ title: 'buy tickets', date: '2027-03-04' })
+    expect(parse('dinner 1/2 with Ana')).toMatchObject({ title: 'dinner with Ana', date: '2027-01-02' })
+  })
+})
+
+describe('the time and its day', () => {
+  test.each([
+    // At noon, 8 in the morning is already gone: it can only be the evening one.
+    ['dinner today at 8', '2026-12-23', '20:00'],
+    ['dinner today at 11:30', '2026-12-23', '23:30'],
+    ['dinner today at 8am', '2026-12-23', '08:00'],
+    ['dinner at 8', '2026-12-24', '08:00'],
+    // The night of a day ends in the next one.
+    ['dinner tonight at 12', '2026-12-24', '00:00'],
+    ['dinner tonight at midnight', '2026-12-24', '00:00'],
+    ['dinner at midnight', '2026-12-24', '00:00'],
+    ['dinner tomorrow at midnight', '2026-12-25', '00:00'],
+    ['dinner tomorrow night at 12:30', '2026-12-25', '00:30'],
+    ['dinner friday night at 1', '2026-12-26', '01:00'],
+    ['dinner tomorrow at 12am', '2026-12-24', '00:00'],
+    ['dinner tomorrow night at 11', '2026-12-24', '23:00'],
+  ])('«%s»', (input, date, time) => {
+    expect(parse(input, XMAS)).toMatchObject({ title: 'dinner', date, time })
+  })
+
+  test('told in the past, it stays in its time', () => {
+    expect(parse('I had to call Ana today at 9', XMAS)).toMatchObject({ date: '2026-12-23', time: '09:00' })
+  })
+
+  test('spans at night', () => {
+    expect(parse('party tonight from 9 to 11', XMAS)).toMatchObject({ title: 'party', date: '2026-12-23', time: '21:00', duration: 120 })
+    expect(parse('party tomorrow from 10 to 12 at night', XMAS)).toMatchObject({ date: '2026-12-24', time: '22:00', duration: 120 })
+  })
+})
+
+describe('the day takes its preposition with it', () => {
+  test.each([
+    // Un límite es su propio día: el título queda limpio y la fecha es esa.
+    ['submit the essay before friday', 'submit the essay', '2026-12-25'],
+    ['submit the essay before tomorrow', 'submit the essay', '2026-12-24'],
+    ['report due friday', 'report', '2026-12-25'],
+    ['rent due on the 1st', 'rent', '2027-01-01'],
+    ['essay due tomorrow', 'essay', '2026-12-24'],
+    ['new diet starting monday', 'new diet', '2026-12-28'],
+    ['buy wine for friday dinner', 'buy wine for dinner', '2026-12-25'],
+  ])('«%s»', (input, title, date) => {
+    expect(parse(input, XMAS)).toMatchObject({ title, date })
+  })
+
+  test.each([
+    'prepare for monday’s meeting',
+    'read today’s news',
+    "finish before tomorrow's class",
+    "book tonight's table",
+    "plan next week's menu",
+    "check this month's budget",
+    'review last friday’s notes',
+    'call back about last monday',
+  ])('«%s»: not a date for the task, it stays literal', (input) => {
+    expect(parse(input, XMAS)).toEqual(literal(input))
   })
 })
 
@@ -241,6 +316,53 @@ describe('reminders', () => {
   })
 })
 
+describe('a day said in the reminder is the day of the reminder', () => {
+  const at = (day: string, time: string) => ({ kind: 'at', at: toInstant(day, time) })
+  const onTime = { kind: 'before', minutes: 0 }
+
+  test.each([
+    ['dentist on monday, remind me tomorrow at 9', null, [at('2026-12-24', '09:00')]],
+    ['dentist on monday, remind me at 9 tomorrow', null, [at('2026-12-24', '09:00')]],
+    ['dentist on monday at 9am, remind me on sunday at 8pm', '09:00', [at('2026-12-27', '20:00')]],
+    ['dentist on monday at 9am, remind me sunday night at 9', '09:00', [at('2026-12-27', '21:00')]],
+    ['dentist on monday, remind me tonight', null, [at('2026-12-23', '21:00')]],
+    ['dentist on monday, remind me tomorrow morning', null, [at('2026-12-24', '09:00')]],
+    ['dentist on monday, remind me on the 26th at 11am', null, [at('2026-12-26', '11:00')]],
+    ['dentist on monday, remind me on Dec 26 at 11am', null, [at('2026-12-26', '11:00')]],
+    ['dentist on monday, remind me that day at 8am', null, [at('2026-12-28', '08:00')]],
+    ['dentist on monday at noon, remind me that morning', '12:00', [at('2026-12-28', '09:00')]],
+    ['dentist on monday, remind me in 2 days', null, [at('2026-12-25', '09:00')]],
+    // No time said: at 9; "the night before", at 9 in the evening.
+    ['dentist on monday, remind me tomorrow', null, [at('2026-12-24', '09:00')]],
+    ['dentist on monday at noon and remind me on sunday', '12:00', [at('2026-12-27', '09:00')]],
+    ['dentist on monday at noon, also remind me on sunday', '12:00', [at('2026-12-27', '09:00')]],
+    ['dentist on monday at 9am and remind me the night before', '09:00', [at('2026-12-27', '21:00')]],
+    ['dentist on monday, remind me the day before', null, [at('2026-12-27', '09:00')]],
+    ['dentist on monday, remind me tomorrow at 9 and on sunday at 8pm', null, [at('2026-12-24', '09:00'), at('2026-12-27', '20:00')]],
+    ['dentist on monday, remind me saturday and sunday at 8pm', null, [at('2026-12-26', '20:00'), at('2026-12-27', '20:00')]],
+  ])('«%s»', (input, time, reminders) => {
+    expect(parse(input, XMAS)).toMatchObject({ title: 'dentist', date: '2026-12-28', time, reminders })
+  })
+
+  test('with no other day, it is also the day of the task', () => {
+    expect(parse('buy bread, remind me tomorrow at 9', XMAS)).toMatchObject({ title: 'buy bread', date: '2026-12-24', time: null, reminders: [at('2026-12-24', '09:00')] })
+    expect(parse('remind me tomorrow to call Ana', XMAS)).toMatchObject({ title: 'Call Ana', date: '2026-12-24', time: null, reminders: [at('2026-12-24', '09:00')] })
+    // Opening the sentence with a day and a time, they are those of the task.
+    expect(parse('remind me tomorrow at 9 to call Ana', XMAS)).toMatchObject({ title: 'Call Ana', date: '2026-12-24', time: '09:00', reminders: [onTime] })
+    expect(parse('set a reminder for friday at 5pm to call Ana', XMAS)).toMatchObject({ title: 'Call Ana', date: '2026-12-25', time: '17:00', reminders: [onTime] })
+    expect(parse('remind me friday to pick up the suit at 6pm', XMAS)).toMatchObject({ title: 'Pick up the suit', date: '2026-12-25', time: '18:00', reminders: [onTime] })
+  })
+
+  test('the day after "to" belongs to the task', () => {
+    expect(parse('remind me to call Ana tomorrow', XMAS)).toMatchObject({ title: 'Call Ana', date: '2026-12-24', reminders: [] })
+    expect(parse('remind me at 9 and tomorrow buy bread', XMAS)).toMatchObject({ title: 'Buy bread', date: '2026-12-24', reminders: [at('2026-12-24', '09:00')] })
+  })
+
+  test('the label says the day of the reminder when it is another one', () => {
+    expect(parse('dentist on monday, remind me tomorrow at 9', XMAS).label).toBe('Mon, Dec 28 · Tomorrow 9:00 AM')
+  })
+})
+
 describe('titles', () => {
   test.each([
     ['remind me to call Ana tomorrow', 'Call Ana'],
@@ -313,8 +435,41 @@ describe('routines', () => {
     ['stretch every morning', [1, 2, 3, 4, 5, 6, 7], '09:00', 'Every day · 9:00 AM'],
     ['read daily', [1, 2, 3, 4, 5, 6, 7], null, 'Every day'],
     ['yoga every sunday', [7], null, 'Sundays'],
+    ['gym monday through thursday', [1, 2, 3, 4], null, 'Mon, Tue, Wed and Thu'],
+    ['gym every tuesday to thursday', [2, 3, 4], null, 'Tue, Wed and Thu'],
+    ['gym monday to saturday at 7am', [1, 2, 3, 4, 5, 6], '07:00', 'Mon, Tue, Wed, Thu, Fri and Sat · 7:00 AM'],
+    ['gym mon-thu', [1, 2, 3, 4], null, 'Mon, Tue, Wed and Thu'],
+    ['gym mon, wed, fri', [1, 3, 5], null, 'Mon, Wed and Fri'],
   ])('«%s»', (input, days, time, label) => {
     expect(parseRoutine(input, NOW)).toMatchObject({ days, time, label })
+  })
+
+  test.each([
+    ['yoga every saturday morning', [6], '09:00'],
+    ['yoga saturday mornings', [6], '09:00'],
+    ['yoga on monday and wednesday evenings', [1, 3], '19:00'],
+    ['yoga every friday night at 9', [5], '21:00'],
+    ['yoga every weekday morning', [1, 2, 3, 4, 5], '09:00'],
+    ['yoga on weekend mornings at 10', [6, 7], '10:00'],
+    ['yoga every morning at 7', [1, 2, 3, 4, 5, 6, 7], '07:00'],
+    ['yoga every night at 10', [1, 2, 3, 4, 5, 6, 7], '22:00'],
+  ])('the part of the day decides the time: «%s»', (input, days, time) => {
+    expect(parseRoutine(input, NOW)).toMatchObject({ title: 'Yoga', days, time })
+  })
+
+  test('asked for as a reminder', () => {
+    expect(parseRoutine('remind me every day at 9 to take my pill', NOW)).toMatchObject({ title: 'Take my pill', time: '09:00' })
+    expect(parseRoutine('take my pill, remind me every night at 10', NOW)).toMatchObject({ title: 'Take my pill', time: '22:00' })
+    expect(parseRoutine('remind me every monday to take out the trash', NOW)).toMatchObject({ title: 'Take out the trash', days: [1], time: '09:00' })
+    expect(parseRoutine('I need to drink water every day', NOW)).toMatchObject({ title: 'Drink water', time: null })
+  })
+
+  test('nights in a hotel are not a routine', () => {
+    expect(parseRoutine('book a hotel for 3 nights', NOW)).toBeNull()
+    expect(parseRoutine('trip from tuesday to thursday', NOW)).toBeNull()
+    expect(parseRoutine('trip friday to sunday', NOW)).toBeNull()
+    expect(parseRoutine('off work thursday-friday', NOW)).toBeNull()
+    expect(parseRoutine('conference monday and tuesday', NOW)).toBeNull()
   })
 
   test('on monday is a day, not a routine', () => {

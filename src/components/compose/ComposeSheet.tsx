@@ -111,6 +111,15 @@ export function ComposeSheet({ open, title, details, today, onTitle, onChange, o
   if (details && (last?.details !== details || last.title !== title)) setLast({ title, details })
   const shown = details ? { title, details } : last
 
+  // Lo decidido hasta ahora mismo, no lo de este render: cambiar la fecha de un aviso es quitarlo y ponerlo en el
+  // mismo toque, y "Deshacer" llega desde un toast cuando la ficha ya es otra. Al vaciarse la barra se suelta: lo de
+  // una ficha no puede acabar en la siguiente.
+  const live = useRef<{ details: Details } | null>(null)
+  if (!details) live.current = null
+  else if (live.current) live.current.details = details
+  else live.current = { details }
+  const sheet = live.current
+
   // El título ocupa las líneas que tenga. El panel desmonta su contenido al cerrarse, así que se mide
   // también al montarse el campo (ref de función), no solo cuando cambia el texto.
   const titleInput = useRef<HTMLTextAreaElement | null>(null)
@@ -130,8 +139,12 @@ export function ComposeSheet({ open, title, details, today, onTitle, onChange, o
   const { details: view } = shown
   const routine = view.repeat !== null
   const ready = shown.title.trim().length > 0
-  const change = (next: Details) => {
-    if (next !== view) onChange(next)
+  const change = (decide: (current: Details) => Details) => {
+    if (!sheet || sheet !== live.current) return
+    const next = decide(sheet.details)
+    if (next === sheet.details) return
+    sheet.details = next
+    onChange(next)
   }
   const day = view.date && (view.until ? periodLabel(view.date, view.until, today) : capitalize(relativeLabel(view.date, today)))
   const section = view.sectionId ? sections.find((item) => item.id === view.sectionId) : undefined
@@ -143,11 +156,11 @@ export function ComposeSheet({ open, title, details, today, onTitle, onChange, o
     // Quitar el último día es dejar de repetirse.
     if (has && days.length === 1) {
       haptic('warning')
-      change(withRepeat(view, null))
+      change((current) => withRepeat(current, null))
       return
     }
     haptic('selection')
-    change(withRepeat(view, has ? days.filter((item) => item !== day) : [...days, day]))
+    change((current) => withRepeat(current, has ? days.filter((item) => item !== day) : [...days, day]))
   }
 
   const footer = (
@@ -192,29 +205,26 @@ export function ComposeSheet({ open, title, details, today, onTitle, onChange, o
           <WhenField
             date={view.date}
             today={today}
-            onChange={(date) => change(withDate(view, date))}
+            onChange={(date) => change((current) => withDate(current, date))}
             until={view.until}
-            onUntil={(until) => change(withUntil(view, until))}
+            onUntil={(until) => change((current) => withUntil(current, until))}
           />
-          {view.date !== null && <TimeField time={view.time} onChange={(time) => change(withTime(view, time, createId))} />}
+          {view.date !== null && <TimeField time={view.time} onChange={(time) => change((current) => withTime(current, time, createId))} />}
           {view.date !== null && view.time !== null && (
-            <DurationPicker time={view.time} duration={view.duration} onChange={(duration) => change(withDuration(view, duration))} />
+            <DurationPicker time={view.time} duration={view.duration} onChange={(duration) => change((current) => withDuration(current, duration))} />
           )}
           <ReminderPicker
             task={draftTask(view, shown.title)}
-            onAdd={(reminder) => change(addDetailReminder(view, reminder, createId()))}
-            onRemove={(id) => change(removeDetailReminder(view, id))}
-            onHereRadius={(id, radius) => change(setDetailHereRadius(view, id, radius))}
+            onAdd={(reminder) => change((current) => addDetailReminder(current, reminder, createId()))}
+            onRemove={(id) => change((current) => removeDetailReminder(current, id))}
+            onHereRadius={(id, radius) => change((current) => setDetailHereRadius(current, id, radius))}
             leading={
               view.newPlace && (
                 <button
                   type="button"
                   className="chip chip--reminder"
                   aria-label={copy.removePlace(view.newPlace.name)}
-                  onClick={() => {
-                    const { newPlace: _dropped, ...rest } = view
-                    change(rest)
-                  }}
+                  onClick={() => change(({ newPlace: _dropped, ...rest }) => rest)}
                 >
                   <IconPlace on={view.newPlace.on} size={13} />
                   {view.newPlace.on === 'arrive' ? copy.arrive : copy.leave} {view.newPlace.name}
@@ -228,7 +238,7 @@ export function ComposeSheet({ open, title, details, today, onTitle, onChange, o
 
       <p className="sheet__title">{copy.repeat}</p>
       <div className="sheet__chips">
-        <button type="button" className={`chip ${routine ? '' : 'is-active'}`} onClick={() => change(withRepeat(view, null))}>
+        <button type="button" className={`chip ${routine ? '' : 'is-active'}`} onClick={() => change((current) => withRepeat(current, null))}>
           {copy.noRepeat}
         </button>
         {[...REPEATS, weeklyPreset(view.repeat ?? [], view.date ?? today)].map((days) => (
@@ -236,7 +246,7 @@ export function ComposeSheet({ open, title, details, today, onTitle, onChange, o
             key={days.join('')}
             type="button"
             className={`chip ${sameDays(view.repeat, days) ? 'is-active' : ''}`}
-            onClick={() => change(withRepeat(view, days))}
+            onClick={() => change((current) => withRepeat(current, days))}
           >
             {daysLabel(days)}
           </button>
@@ -264,12 +274,12 @@ export function ComposeSheet({ open, title, details, today, onTitle, onChange, o
       )}
 
       {routine ? (
-        <TimeField time={view.time} title={copy.reminder} noneLabel={copy.noReminder} onChange={(time) => change(withTime(view, time, createId))} />
+        <TimeField time={view.time} title={copy.reminder} noneLabel={copy.noReminder} onChange={(time) => change((current) => withTime(current, time, createId))} />
       ) : (
         <>
-          {view.date !== null && <SectionField sectionId={view.sectionId} onChange={(sectionId) => change(withSection(view, sectionId))} />}
+          {view.date !== null && <SectionField sectionId={view.sectionId} onChange={(sectionId) => change((current) => withSection(current, sectionId))} />}
           <p className="sheet__title">{copy.importance}</p>
-          <ImportanceScale value={view.importance} onChange={(importance) => change(withImportance(view, importance))} />
+          <ImportanceScale value={view.importance} onChange={(importance) => change((current) => withImportance(current, importance))} />
         </>
       )}
     </Sheet>

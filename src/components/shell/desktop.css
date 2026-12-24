@@ -1,6 +1,7 @@
 /* ── El escritorio: tres columnas en lugar de pestañas (`lib/desktop.ts`) ──────────────────────
    Bandeja a la izquierda, la Agenda en el centro con la barra de escribir debajo y la cesta a la
-   derecha, siempre abierta. Lugares y Ajustes ocupan el ancho entero, en una columna de lectura. */
+   derecha, siempre abierta. En Notas, la lista a la izquierda y la nota al lado. Lugares y Ajustes
+   ocupan el ancho entero, en una columna de lectura. */
 
 .app.is-desktop {
   --desk-max: 1560px;
@@ -40,6 +41,17 @@
 .app.is-desktop .app__scroll[data-pane='agenda'] {
   grid-column: 2;
   border-inline: 1px solid var(--line);
+}
+
+/* Notas: la lista a la izquierda; la nota abierta (`.note-stage.is-inline`) ocupa las otras dos columnas */
+.app.is-desktop .app__scroll[data-pane='notes'] {
+  grid-column: 1;
+  border-right: 1px solid var(--line);
+}
+
+.app.is-desktop .notes__folders {
+  margin-inline: -24px;
+  padding-inline: 24px;
 }
 
 /* Lugares y Ajustes: a todo lo ancho, pero en una columna que se lee bien */

@@ -1,0 +1,319 @@
+/* ── La lista de notas ─────────────────────────────────────────────────────────────────────── */
+
+.notes .view__head {
+  padding-bottom: 14px;
+}
+
+.notes__search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 6px 0 16px;
+  border-radius: var(--r-full);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-card), inset 0 0 0 1px var(--line);
+  color: var(--text-3);
+  transition: box-shadow var(--dur-1) var(--ease);
+}
+
+.notes__search:focus-within {
+  box-shadow: var(--shadow-card), inset 0 0 0 1.5px var(--accent-line);
+}
+
+.notes__search svg {
+  flex: none;
+}
+
+.notes__search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0;
+  color: var(--text);
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.notes__search input:focus-visible {
+  outline: none;
+}
+
+.notes__search input::placeholder {
+  color: var(--text-3);
+}
+
+/* La × es la nuestra: la del navegador no cuadra */
+.notes__search input::-webkit-search-cancel-button,
+.notes__search input::-webkit-search-decoration {
+  display: none;
+}
+
+.notes__search button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-full);
+}
+
+/* ── Carpetas ─────────────────────────────────────────────────────────────────────────────── */
+
+.notes__folders {
+  display: flex;
+  gap: 6px;
+  /* De borde a borde: la tira se corta en el canto de la pantalla, no en el margen */
+  margin: 10px -18px 0;
+  padding: 4px 18px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+.notes__folders::-webkit-scrollbar {
+  display: none;
+}
+
+.note-folder {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--r-full);
+  color: var(--text-2);
+  font-size: var(--fs-sm);
+  white-space: nowrap;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease),
+    transform var(--dur-1) var(--ease);
+}
+
+/* La zona de toque llega a 44 px */
+.note-folder::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.note-folder:active {
+  transform: scale(0.96);
+}
+
+.note-folder.is-active {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.note-folder__count {
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.note-folder--new {
+  border-style: dashed;
+  color: var(--text-3);
+}
+
+/* ── Grupos y filas ───────────────────────────────────────────────────────────────────────── */
+
+.notes__group {
+  margin-top: 22px;
+}
+
+.notes__label {
+  margin: 0 2px 8px;
+  font-size: var(--fs-block);
+  color: var(--text);
+}
+
+.notes__card {
+  border-radius: var(--r-md);
+  background: var(--bg-elev);
+  box-shadow: 0 0 0 1px var(--line);
+}
+
+.notes__more {
+  height: 1px;
+}
+
+.notes__empty {
+  padding-top: 26px;
+}
+
+.notes__trash {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  margin: 14px 0 -8px;
+  padding-left: 2px;
+  color: var(--text-3);
+  font-size: var(--fs-sm);
+}
+
+.notes__trash button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 4px;
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.swipe.note-row {
+  contain-intrinsic-size: auto 63px;
+  border-radius: 0;
+}
+
+.swipe.note-row:first-child {
+  border-top-left-radius: var(--r-md);
+  border-top-right-radius: var(--r-md);
+}
+
+.swipe.note-row:last-child {
+  border-bottom-left-radius: var(--r-md);
+  border-bottom-right-radius: var(--r-md);
+}
+
+.note-row .swipe__surface {
+  background: var(--bg-elev);
+}
+
+.note-row + .note-row .swipe__surface::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
+  height: 1px;
+  background: var(--line);
+}
+
+.note-row__open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 11px 16px 12px;
+  text-align: left;
+  transition: background var(--dur-1) var(--ease);
+}
+
+.note-row__open:active {
+  background: var(--bg-press);
+}
+
+.note-row__title,
+.note-row__line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-row__title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+
+.note-row__title.is-untitled {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+.note-row__line {
+  color: var(--text-3);
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.note-row__date {
+  margin-right: 8px;
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.note-row__meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 3px;
+  color: var(--text-3);
+  font-size: var(--fs-xs);
+}
+
+.note-row__meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.note-row mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--gold) 40%, transparent);
+  color: inherit;
+}
+
+/* ── El botón de escribir, al pie ─────────────────────────────────────────────────────────── */
+
+.app__dock.is-fab {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 18px 14px;
+  background: none;
+}
+
+.app.has-fab .app__scroll {
+  --dock: 84px;
+}
+
+.app__dock .note-fab {
+  position: static;
+  pointer-events: auto;
+}
+
+/* ── En un ordenador, a la izquierda de la nota ───────────────────────────────────────────── */
+
+.notes__compose {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--r-full);
+  background: var(--primary);
+  color: var(--on-primary);
+  transition: transform var(--dur-1) var(--ease);
+}
+
+.notes__compose:active {
+  transform: scale(0.94);
+}
+
+.note-row.is-current .swipe__surface,
+.note-row.is-current .note-row__open:active {
+  background: var(--accent-dim);
+}
+
+.note-row.is-current .swipe__surface {
+  background: color-mix(in srgb, var(--accent) 14%, var(--bg-elev));
+}
+
+@media (hover: hover) {
+  .note-row:not(.is-current) .note-row__open:hover {
+    background: color-mix(in srgb, var(--bg-press) 55%, transparent);
+  }
+
+  .note-folder:not(.is-active):hover {
+    border-color: var(--accent-line);
+    color: var(--text);
+  }
+}

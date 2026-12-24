@@ -60,6 +60,15 @@ describe('applyOrder', () => {
     expect(ids(applyOrder(tasks, '2026-09-11::root', ['c']))).toEqual(['c', 'a', 'b'])
   })
 
+  test('lo que va arriba con los plazos (puestos negativos) lo sigue estando', () => {
+    const tasks = [task({ id: 'x', order: -5 }), task({ id: 'y', order: -2 }), task({ id: 'a', order: 1 }), task({ id: 'b', order: 4 })]
+    const orders = (list: Task[]) => Object.fromEntries(list.map((t) => [t.id, t.order]))
+    expect(orders(applyOrder(tasks, '2026-09-11::root', ['x', 'y', 'a', 'b']))).toEqual({ x: -5, y: -2, a: 0, b: 1 })
+    // Lo que se pone por encima de ellas también va arriba.
+    expect(orders(applyOrder(tasks, '2026-09-11::root', ['x', 'b', 'y', 'a']))).toEqual({ x: -5, b: -3, y: -2, a: 0 })
+    expect(orders(applyOrder(tasks, '2026-09-11::root', ['y', 'x', 'a', 'b']))).toEqual({ y: -6, x: -5, a: 0, b: 1 })
+  })
+
   test('no muta el array original', () => {
     const tasks = [task({ id: 'a', order: 0 }), task({ id: 'b', order: 1 })]
     applyOrder(tasks, '2026-09-11::root', ['b', 'a'])

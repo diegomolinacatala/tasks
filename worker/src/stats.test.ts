@@ -46,8 +46,8 @@ const batch = (overrides: Record<string, unknown> = {}) => ({
       day: TODAY,
       usage: usage(),
       full: { weekly: true },
-      events: { 'view/agenda': 4, 'task/add': 2, 'task/add+time': 1 },
-      reach: ['view/agenda', 'task/add', 'task/add+time'],
+      events: { 'view/agenda': 4, 'task/add': 2, 'task/add+time': 1, 'note/edit': 6 },
+      reach: ['view/agenda', 'task/add', 'task/add+time', 'note/edit'],
       dist: { boot: { '600': 1 }, sess: { '30': 2 } },
       errors: { 'TypeError@index.js:1:200': 1 },
     },
@@ -114,6 +114,7 @@ describe('parseStats', () => {
       expect(rows[name]).toMatchObject({ platform: '', version: '', devices: 1 })
     }
     expect(rows['e:task/add']).toMatchObject({ events: 2, devices: 1 })
+    expect(rows['e:note/edit']).toMatchObject({ events: 6, devices: 1 })
     // Lo que cambia con cada versión va por versión; las sesiones, no.
     expect(rows['d:boot:600']).toMatchObject({ version: '1.9', events: 1, devices: 0 })
     expect(rows['d:sess:30']).toMatchObject({ version: '', events: 2 })

@@ -20,3 +20,13 @@ export async function shareFile(filename: string, contents: string): Promise<voi
     throw error
   }
 }
+
+/** La hoja de compartir con un texto (una nota). */
+export async function shareText(title: string, text: string): Promise<void> {
+  try {
+    await Share.share({ title, text })
+  } catch (error) {
+    if (error instanceof Error && /cancel/i.test(error.message)) return
+    throw error
+  }
+}

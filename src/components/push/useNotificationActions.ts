@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { basketsAt } from '../../lib/baskets'
 import { shortTime } from '../../lib/date'
 import { endClock, extendedDuration } from '../../lib/duration'
 import { pick } from '../../lib/i18n'
@@ -42,8 +43,8 @@ interface NotificationHandlers {
   onOpenTask: (taskId: string) => void
   /** Aviso de lugar con varias tareas: se enseñan todas juntas. */
   onOpenPlace: (placeId: string) => void
-  /** El aviso de la cesta al llegar a su tienda: se abre la cesta. */
-  onOpenBasket: () => void
+  /** El aviso de la cesta al llegar a su tienda: se abre esa cesta (`null`, la propia). */
+  onOpenBasket: (basketId: string | null) => void
   /** Aviso de una rutina tocado sin botón: se va a la Bandeja, donde están. */
   onOpenRoutine: (routineId: string) => void
   /** El resumen diario (tocado o tras pasar lo atrasado a hoy): la Agenda, en hoy. */
@@ -63,9 +64,8 @@ export function useNotificationActions({ onOpenTask, onOpenPlace, onOpenBasket, 
   const dispatch = useDispatch()
   const toast = useToast()
   const { toToday } = useTaskActions()
-  const tasks = useRef(state.tasks)
-  const routines = useRef(state.routines)
   // El aviso puede llegar antes de que se pinte el estado nuevo: siempre la última versión.
+  const latest = useRef(state)
   const moveToToday = useRef(toToday)
 
   useEffect(() => {
@@ -73,13 +73,12 @@ export function useNotificationActions({ onOpenTask, onOpenPlace, onOpenBasket, 
   }, [toToday])
 
   useEffect(() => {
-    tasks.current = state.tasks
-    routines.current = state.routines
-  }, [state.tasks, state.routines])
+    latest.current = state
+  }, [state])
 
   /** "Hecha" en el aviso de una rutina, o tocarlo: se tacha ese día, o se pregunta en la app. */
   const answerRoutine = (routineId: string, date: string, action: string) => {
-    const routine = routines.current.find((item) => item.id === routineId)
+    const routine = latest.current.routines.find((item) => item.id === routineId)
     if (!routine) return
     const markDone = () => {
       dispatch({ type: 'routine/set', id: routine.id, date, done: true })
@@ -107,7 +106,7 @@ export function useNotificationActions({ onOpenTask, onOpenPlace, onOpenBasket, 
     toast({
       message: text.done(task.title),
       actionLabel: text.undo,
-      onAction: () => dispatch({ type: 'task/toggle', id: task.id }),
+      onAction: () => dispatch({ type: 'task/reopen', id: task.id }),
     })
   }
 
@@ -143,7 +142,7 @@ export function useNotificationActions({ onOpenTask, onOpenPlace, onOpenBasket, 
       actionLabel: pick(TEXT).yes,
       // La tarea tal como esté al tocar "Sí": si ya se tachó desde el panel, no se destacha.
       onAction: () => {
-        const current = tasks.current.find((item) => item.id === task.id)
+        const current = latest.current.tasks.find((item) => item.id === task.id)
         if (current) complete(current)
       },
     })
@@ -154,10 +153,13 @@ export function useNotificationActions({ onOpenTask, onOpenPlace, onOpenBasket, 
     const text = pick(TEXT)
     if (routine) return answerRoutine(routine.id, routine.date, action)
     // Las que se borraron después de programar el aviso ya no cuentan.
-    const found = taskIds.flatMap((id) => tasks.current.find((task) => task.id === id) ?? [])
+    const found = taskIds.flatMap((id) => latest.current.tasks.find((task) => task.id === id) ?? [])
     const [first] = found
-    // La cesta al llegar a la tienda: la cesta; si el aviso llevaba también tareas, el lugar con todo.
-    if (shopping && action === 'open') return found.length ? onOpenPlace(placeId ?? '') : onOpenBasket()
+    // La cesta al llegar a la tienda: esa cesta; si allí avisan varias, o el aviso llevaba también tareas, el lugar con todo.
+    if (shopping && action === 'open') {
+      const baskets = basketsAt(latest.current, placeId)
+      return placeId && (found.length || baskets.length > 1) ? onOpenPlace(placeId) : onOpenBasket(baskets[0]?.id ?? null)
+    }
     // Un "al alejarme" ya ha sonado y se ha visto: no vuelve a sonar la próxima vez que se salga.
     if (placeId?.startsWith('here:') && first) dispatch({ type: 'reminder/remove', taskId: first.id, reminderId: placeId.slice(5) })
 

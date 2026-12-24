@@ -4,7 +4,7 @@ import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core'
 import { arrayMove } from '@dnd-kit/sortable'
 import { relativeLabel, shortTime } from '../../lib/date'
 import { capitalize } from '../../lib/title'
-import { BACKLOG_SCOPE } from '../../lib/order'
+import { BACKLOG_SCOPE, placementsOf } from '../../lib/order'
 import { haptic } from '../../lib/platform/feedback'
 import { useCopy } from '../../state/LanguageProvider'
 import { useAppState, useDispatch } from '../../state/StoreProvider'
@@ -78,13 +78,14 @@ export function InboxView({ today, routineDay }: InboxViewProps) {
   const done = tasks.filter((task) => task.done)
 
   const schedule = (task: Task, date: IsoDate) => {
+    const before = placementsOf(state.tasks, [task.id])
     dispatch({ type: 'task/move', id: task.id, date, sectionId: null })
     haptic('success')
     // Con hora guardada (la tuvo antes de ir a la Bandeja), vuelve con ella: se dice.
     toast({
       message: `${task.title} → ${capitalize(relativeLabel(date, today))}${task.time ? ` ${shortTime(task.time)}` : ''}`,
       actionLabel: copy.undo,
-      onAction: () => dispatch({ type: 'task/move', id: task.id, date: null, sectionId: null }),
+      onAction: () => dispatch({ type: 'tasks/place', placements: before }),
     })
   }
 

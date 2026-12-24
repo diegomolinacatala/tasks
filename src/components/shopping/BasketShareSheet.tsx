@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { MAX_BASKET_NAME } from '../../lib/baskets'
 import { isNative } from '../../lib/platform'
 import { haptic } from '../../lib/platform/feedback'
@@ -12,8 +12,10 @@ import { SettingsSheetTitle } from '../settings/SettingsRow'
 import { errorText } from '../sync/names'
 import { QrCode } from '../sync/QrCode'
 import { useSync } from '../sync/SyncProvider'
+import { changesOf, edited, followed, startEdit } from '../task/liveEdit'
 import { Sheet } from '../ui/Sheet'
 import { useToast } from '../ui/Toast'
+import { forgetInvite, keepInvite, keptInvite } from './keptInvite'
 import '../sync/sync.css'
 
 const COPY = {
@@ -79,36 +81,6 @@ async function shareLink(text: string, url: string): Promise<boolean> {
   return false
 }
 
-/** La invitación vigente de cada cesta en este dispositivo: se reutiliza hasta un día antes de caducar. */
-const INVITE_KEY = (id: string) => `tasks:invite:${id}`
-const INVITE_REUSE_MS = 6 * 24 * 60 * 60 * 1000
-
-function keptInvite(id: string): Invitation | null {
-  try {
-    const raw = JSON.parse(localStorage.getItem(INVITE_KEY(id)) ?? 'null') as { invitation?: Invitation; at?: number } | null
-    if (!raw?.invitation || typeof raw.at !== 'number' || Date.now() - raw.at > INVITE_REUSE_MS) return null
-    return raw.invitation.room === id ? raw.invitation : null
-  } catch {
-    return null
-  }
-}
-
-function keepInvite(id: string, invitation: Invitation): void {
-  try {
-    localStorage.setItem(INVITE_KEY(id), JSON.stringify({ invitation, at: Date.now() }))
-  } catch {
-    // Sin almacenamiento se pide otra la próxima vez.
-  }
-}
-
-function forgetInvite(id: string): void {
-  try {
-    localStorage.removeItem(INVITE_KEY(id))
-  } catch {
-    // Nada que borrar.
-  }
-}
-
 /** Una cesta compartida: quién está, invitar (QR y enlace), cambiarle el nombre y salir. */
 export function BasketShareSheet({ basket, onClose }: { basket: SharedBasket; onClose: () => void }) {
   const copy = useCopy(COPY)
@@ -118,48 +90,48 @@ export function BasketShareSheet({ basket, onClose }: { basket: SharedBasket; on
   const [members, setMembers] = useState<MemberView[] | null>(null)
   const [invitation, setInvitation] = useState<Invitation | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
-  const [name, setName] = useState(basket.name)
-  /** Echar a alguien anula las invitaciones: se pide otra. */
-  const [round, setRound] = useState(0)
+  const [edit, setEdit] = useState(() => startEdit({ name: basket.name }))
   // Quién manda lo dice el servidor: si el dueño se fue, el más antiguo pasa a serlo.
   const me = members?.find((member) => member.you)
   const owner = me ? me.role === 'owner' : basket.link.owner
+  // Quién está, en un texto: hasta saberlo, `undefined`; vacío si no se ha podido leer.
+  const present = members?.map((member) => member.id).join(' ')
+
+  // Otro le ha cambiado el nombre (o ha llegado el de una recién compartida): se ve, salvo que se esté escribiendo aquí.
+  useEffect(() => setEdit((current) => followed(current, { name: basket.name })), [basket.name])
 
   useEffect(() => {
     if (me && (me.role === 'owner') !== basket.link.owner) dispatch({ type: 'basket/owner', id: basket.id, owner: me.role === 'owner' })
   }, [me, basket.id, basket.link.owner, dispatch])
 
-  const load = useCallback(() => {
+  useEffect(() => {
     sync
       .basketMembers(basket.id)
       .then(setMembers)
       .catch(() => setMembers([]))
-  }, [sync, basket.id])
+  }, [basket.id])
 
-  useEffect(load, [basket.id])
-
+  // Espera a saber quién está: la guardada puede no valer ya, y sería mandar un enlace roto.
   useEffect(() => {
-    if (!owner) return
+    if (!owner || present === undefined) return
     let cancelled = false
-    // La de antes vale mientras no caduque: el servidor admite pocas vivas y cada una es un enlace más suelto.
-    const kept = keptInvite(basket.id)
-    if (kept) {
-      setInvitation(kept)
-      return
-    }
+    const ids = present ? present.split(' ') : []
+    const kept = keptInvite(basket.id, ids, Date.now())
+    setInvitation(kept)
+    if (kept) return
     sync
       .inviteBasket(basket.id)
       .then((next) => {
-        if (cancelled) return
-        keepInvite(basket.id, next)
-        setInvitation(next)
+        // También con el panel ya cerrado: está pedida, y sirve para la próxima vez.
+        keepInvite(basket.id, next, ids, Date.now())
+        if (!cancelled) setInvitation(next)
       })
       .catch((error: unknown) => !cancelled && toast({ message: errorText(error), tone: 'error' }))
     return () => {
       cancelled = true
     }
     // Una invitación por apertura del panel: rehacerla al cambiar la conexión sería gastar.
-  }, [basket.id, owner, round])
+  }, [basket.id, owner, present])
 
   const send = async () => {
     if (!invitation) return
@@ -176,10 +148,10 @@ export function BasketShareSheet({ basket, onClose }: { basket: SharedBasket; on
       await sync.removeBasketMember(basket.id, member.id)
       haptic('warning')
       toast({ message: copy.removed(member.name) })
-      setInvitation(null)
+      // Echar a alguien anula las invitaciones: sin él en la lista, se pide otra.
       forgetInvite(basket.id)
-      setRound((n) => n + 1)
-      load()
+      setInvitation(null)
+      setMembers((current) => current?.filter((item) => item.id !== member.id) ?? null)
     } catch (error) {
       toast({ message: errorText(error), tone: 'error' })
     }
@@ -197,13 +169,19 @@ export function BasketShareSheet({ basket, onClose }: { basket: SharedBasket; on
   }
 
   const rename = () => {
-    const next = name.trim()
-    if (next && next !== basket.name) dispatch({ type: 'basket/rename', id: basket.id, name: next })
-    else setName(basket.name)
+    const name = changesOf(edit).name?.trim()
+    if (name) dispatch({ type: 'basket/rename', id: basket.id, name })
+    setEdit(startEdit({ name: name || basket.name }))
+  }
+
+  // Bajar el panel por el asa no le quita el foco al campo: lo escrito se guarda aquí, como en los demás paneles.
+  const close = () => {
+    rename()
+    onClose()
   }
 
   return (
-    <Sheet screen="basket-share" className="sheet--over" open onClose={onClose} title={basket.name}>
+    <Sheet screen="basket-share" className="sheet--over" open onClose={close} title={basket.name}>
       <SettingsSheetTitle>{basket.name}</SettingsSheetTitle>
 
       <label className="link-label" htmlFor="basket-rename">
@@ -212,9 +190,9 @@ export function BasketShareSheet({ basket, onClose }: { basket: SharedBasket; on
       <input
         id="basket-rename"
         className="link-field"
-        value={name}
+        value={edit.value.name}
         maxLength={MAX_BASKET_NAME}
-        onChange={(event) => setName(event.target.value)}
+        onChange={(event) => setEdit(edited(edit, { name: event.target.value }))}
         onBlur={rename}
         onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
       />

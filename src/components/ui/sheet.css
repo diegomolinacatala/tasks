@@ -412,7 +412,7 @@
 }
 
 .sheet__fold-label {
-  flex: 1;
+  flex: 1 0 auto;
   font-size: var(--fs-micro);
   font-weight: 600;
   letter-spacing: 0.12em;
@@ -421,8 +421,12 @@
 }
 
 .sheet__fold-value {
+  min-width: 0;
+  overflow: hidden;
   color: var(--text-2);
   font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Junto a un aviso que no va a sonar, por qué ("· sin hora", "· pasado") */

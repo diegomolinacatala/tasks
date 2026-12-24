@@ -71,6 +71,8 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: 'node',
     include: ['src/**/*.test.ts'],
+    // Las que cifran o recorren miles de líneas tardan menos de un segundo; en un ordenador ahogado, bastante más.
+    testTimeout: 30_000,
     coverage: {
       provider: 'v8',
       include: ['src/lib/**', 'src/state/**'],

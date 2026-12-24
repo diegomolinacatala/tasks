@@ -20,7 +20,7 @@ import './feedback.css'
 import { track } from '../../lib/stats/bus'
 
 /** Para quien lee el buzón (en español), sea cual sea el idioma de la app. */
-const SCREENS: Record<TabId, string> = { inbox: 'Bandeja', agenda: 'Agenda', places: 'Lugares', settings: 'Ajustes' }
+const SCREENS: Record<TabId, string> = { inbox: 'Bandeja', agenda: 'Agenda', notes: 'Notas', places: 'Lugares', settings: 'Ajustes' }
 
 const COPY = {
   es: {
@@ -31,7 +31,7 @@ const COPY = {
   en: {
     sent: 'Sent. Thank you!',
     discard: 'Tap again to leave without sending what you wrote.',
-    screens: { inbox: 'Inbox', agenda: 'Agenda', places: 'Places', settings: 'Settings' } as Record<TabId, string>,
+    screens: { inbox: 'Inbox', agenda: 'Agenda', notes: 'Notes', places: 'Places', settings: 'Settings' } as Record<TabId, string>,
   },
 } as const
 

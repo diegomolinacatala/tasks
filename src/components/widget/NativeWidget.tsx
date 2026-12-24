@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CalendarEvent } from '../../lib/calendar'
 import { addDays, fromIso } from '../../lib/date'
 import { WIDGET_EVENT, parseRoutineChanges, parseWidgetChanges } from '../../lib/nativeEvents'
+import type { WidgetChange } from '../../lib/nativeEvents'
 import { RESCHEDULE_EVENT } from '../../lib/nativeSchedule'
 import { TasksNative } from '../../lib/platform/native'
 import { track } from '../../lib/stats/bus'
@@ -18,8 +19,8 @@ interface NativeWidgetProps {
 }
 
 /**
- * Widgets (solo iPhone): el de hoy, el de la Bandeja y el de rutinas. La app
- * les deja una foto de las tareas y las rutinas en el App Group y, al volver a primer plano, aplica
+ * Widgets (solo iPhone): el de hoy, el de la Bandeja, el de rutinas y el de Notas. La app
+ * les deja una foto de las tareas, las rutinas y las notas en el App Group y, al volver a primer plano, aplica
  * lo que se haya marcado desde ellos (o desde el botón "Hecha" del aviso de una rutina). No pinta nada.
  */
 export function NativeWidget({ today }: NativeWidgetProps) {
@@ -29,6 +30,8 @@ export function NativeWidget({ today }: NativeWidgetProps) {
   const language = useLanguage()
   const stateRef = useRef(state)
   const written = useRef<string | null>(null)
+  // Lo marcado en una tarea que aún no está: la apuntó Siri y sigue en la bandeja (`NativeInbox`), que se lee a la vez.
+  const waiting = useRef<readonly WidgetChange[]>([])
   // La semana del calendario del iPhone, si se enseña: el widget la lee él mismo, pero la foto lleva una
   // copia por si no pudiera.
   const calendar = useCalendar()
@@ -71,26 +74,41 @@ export function NativeWidget({ today }: NativeWidgetProps) {
     }
   }, [])
 
+  /** Deja las tareas como dicen los cambios; los de una que aún no existe esperan a que llegue. */
+  const settle = useCallback(
+    (changes: readonly WidgetChange[]) => {
+      const { tasks } = stateRef.current
+      const known = new Set(tasks.map((task) => task.id))
+      waiting.current = changes.filter((change) => !known.has(change.taskId))
+      const toggles = widgetToggles(tasks, changes)
+      toggles.forEach((id) => dispatch({ type: 'task/toggle', id }))
+      if (toggles.length) track('widget/task', toggles.length)
+    },
+    [dispatch],
+  )
+
+  useEffect(() => {
+    if (waiting.current.length) settle(waiting.current)
+  }, [state.tasks, settle])
+
   const pull = useCallback(async () => {
     try {
       const { changes, reschedule } = await TasksNative.widgetChanges()
-      const toggles = widgetToggles(stateRef.current.tasks, parseWidgetChanges(changes))
-      toggles.forEach((id) => dispatch({ type: 'task/toggle', id }))
+      settle([...waiting.current, ...parseWidgetChanges(changes)])
       // Rutinas tachadas en la pantalla de bloqueo o desde su aviso.
       const settles = routineSettles(stateRef.current.routines, parseRoutineChanges(changes))
       settles.forEach(({ routineId, date, done }) => dispatch({ type: 'routine/set', id: routineId, date, done }))
-      if (toggles.length) track('widget/task', toggles.length)
       if (settles.length) track('widget/routine', settles.length)
       if (reschedule) window.dispatchEvent(new Event(RESCHEDULE_EVENT))
     } catch {
       // Sin App Group (compilación sin firmar) no hay widget del que leer.
     }
-  }, [dispatch])
+  }, [dispatch, settle])
 
   useEffect(() => {
     const timer = setTimeout(() => void write(), SYNC_DEBOUNCE_MS)
     return () => clearTimeout(timer)
-  }, [state.tasks, state.sections, state.routines, state.settings.calendar, events, today, language, write])
+  }, [state.tasks, state.sections, state.routines, state.notes, state.settings.calendar, events, today, language, write])
 
   useEffect(() => {
     void pull()

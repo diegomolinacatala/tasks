@@ -17,6 +17,7 @@ const STALE_MS = 400
 /** Acciones que mueven, añaden o quitan filas. */
 const LAYOUT_ACTIONS = new Set([
   'task/toggle',
+  'task/reopen',
   'task/add',
   'task/remove',
   'task/restore',
@@ -35,6 +36,11 @@ const LAYOUT_ACTIONS = new Set([
   'shopping/remove',
   'shopping/restore',
   'shopping/clearDone',
+  'note/pin',
+  'note/delete',
+  'note/recover',
+  'note/purge',
+  'note/restore',
 ])
 
 let captured: { at: number; tops: Map<string, number> } | null = null

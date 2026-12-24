@@ -3,6 +3,7 @@ import { useCopy } from '../../state/LanguageProvider'
 import { useAppState, useDispatch } from '../../state/StoreProvider'
 import { findSection } from '../../state/selectors'
 import type { Section } from '../../types'
+import { changesOf, edited, followed, settled, startEdit } from '../task/liveEdit'
 import { IconTrash } from '../ui/Icons'
 import { Sheet } from '../ui/Sheet'
 
@@ -34,20 +35,26 @@ export function SectionSheet({ sectionId, onClose }: SectionSheetProps) {
   const copy = useCopy(COPY)
   const section = findSection(state, sectionId)
   const [shown, setShown] = useState<Section | null>(section)
-  const [name, setName] = useState(section?.name ?? '')
+  const [edit, setEdit] = useState(() => startEdit({ name: section?.name ?? '' }))
 
   useEffect(() => {
     if (!section) return
     setShown(section)
-    setName(section.name)
+    setEdit(startEdit({ name: section.name }))
   }, [section?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Si le han cambiado el nombre en otro dispositivo, se ve, salvo que se esté escribiendo aquí.
+  useEffect(() => {
+    if (section) setEdit((current) => followed(current, { name: section.name }))
+  }, [section])
 
   if (!shown) return null
 
   const commit = () => {
-    if (section && name.trim() && name !== section.name) {
-      dispatch({ type: 'section/rename', id: section.id, name })
-    }
+    const { name } = changesOf(edit)
+    if (!section || !name?.trim()) return
+    dispatch({ type: 'section/rename', id: section.id, name })
+    setEdit(settled(edit, { name }))
   }
 
   const close = () => {
@@ -60,8 +67,8 @@ export function SectionSheet({ sectionId, onClose }: SectionSheetProps) {
       <p className="sheet__title">{copy.name}</p>
       <input
         className="sheet__input"
-        value={name}
-        onChange={(event) => setName(event.target.value)}
+        value={edit.value.name}
+        onChange={(event) => setEdit(edited(edit, { name: event.target.value }))}
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === 'Enter') close()

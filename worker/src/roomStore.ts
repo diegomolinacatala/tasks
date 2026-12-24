@@ -62,13 +62,30 @@ export interface RoomStore {
   clearInvites(): void
   hasRecord(k: string): boolean
   putRecord(record: StoredRecord): void
-  /** Los de `s > since`, por `s`, como mucho `limit`. */
-  recordsAfter(since: number, limit: number): StoredRecord[]
+  /**
+   * Los de `s > since`, por `s`: como mucho `limit` y sin pasar de `maxChars` entre todos (el primero va siempre,
+   * ocupe lo que ocupe). `more`, si quedan.
+   */
+  recordsAfter(since: number, limit: number, maxChars: number): { rows: StoredRecord[]; more: boolean }
   /** Borra las lápidas escritas antes de `before`: cuántas y el mayor `s` borrado (0 si ninguna). */
   deleteTombstonesBefore(before: number): { count: number; maxSeq: number }
   /** Suma `offset` al `s` de los registros con `s < below`. */
   shiftSeqBelow(below: number, offset: number): void
+  /** Lo que ocupa la sala entera, en bytes. */
+  size(): number
   wipe(): void
+}
+
+/** Coge registros mientras quepan. Los recorre de uno en uno: de SQLite solo se leen los que se mandan. */
+export function takePage(records: Iterable<StoredRecord>, limit: number, maxChars: number): { rows: StoredRecord[]; more: boolean } {
+  const rows: StoredRecord[] = []
+  let chars = 0
+  for (const record of records) {
+    chars += record.v.length
+    if (rows.length && (rows.length >= limit || chars > maxChars)) return { rows, more: true }
+    rows.push(record)
+  }
+  return { rows, more: false }
 }
 
 /** La misma semántica que SQLite, en memoria: para los tests. */
@@ -93,11 +110,12 @@ export function memoryRoomStore(): RoomStore {
     clearInvites: () => invites.clear(),
     hasRecord: (k) => records.has(k),
     putRecord: (record) => void records.set(record.k, record),
-    recordsAfter: (since, limit) =>
-      [...records.values()]
-        .filter((r) => r.s > since)
-        .sort((a, b) => a.s - b.s)
-        .slice(0, limit),
+    recordsAfter: (since, limit, maxChars) =>
+      takePage(
+        [...records.values()].filter((r) => r.s > since).sort((a, b) => a.s - b.s),
+        limit,
+        maxChars,
+      ),
     deleteTombstonesBefore(before) {
       let maxSeq = 0
       let count = 0
@@ -113,6 +131,7 @@ export function memoryRoomStore(): RoomStore {
     shiftSeqBelow(below, offset) {
       for (const [k, r] of records) if (r.s < below) records.set(k, { ...r, s: r.s + offset })
     },
+    size: () => [...records.values()].reduce((sum, r) => sum + r.v.length, 0),
     wipe() {
       meta = null
       members.clear()

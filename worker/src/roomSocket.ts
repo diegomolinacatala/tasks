@@ -46,8 +46,8 @@ const send = (port: SocketPort, message: object) => port.send(JSON.stringify(mes
 const isPutId = (id: unknown): id is string | number =>
   (typeof id === 'string' && id.length <= 64) || (typeof id === 'number' && Number.isFinite(id))
 
-/** Manda lo posterior a `since` en lotes y después `ready`. */
-export function catchUp(core: RoomCore, since: number, port: SocketPort): void {
+/** Manda lo posterior a `since` en lotes y después `ready`, con la hora de aquí: la app sabe así si la suya está mal. */
+export function catchUp(core: RoomCore, since: number, port: SocketPort, now: number): void {
   let cursor = since
   let reset = false
   for (let first = true; ; first = false) {
@@ -57,7 +57,7 @@ export function catchUp(core: RoomCore, since: number, port: SocketPort): void {
     cursor = page.seq
     if (!page.more) break
   }
-  send(port, { t: 'ready', seq: cursor, ...(reset ? { reset: true } : {}) })
+  send(port, { t: 'ready', seq: cursor, now, ...(reset ? { reset: true } : {}) })
 }
 
 async function authenticate(core: RoomCore, message: Message, port: SocketPort, now: number): Promise<number | null> {
@@ -70,7 +70,7 @@ async function authenticate(core: RoomCore, message: Message, port: SocketPort, 
     const member = await core.authenticate(isSecret(message.token) ? message.token : null, now)
     port.attach({ member: member.id })
     const alarm = core.touch(now)
-    catchUp(core, since.value, port)
+    catchUp(core, since.value, port, now)
     return alarm
   } catch (error) {
     if (!(error instanceof HttpError)) throw error

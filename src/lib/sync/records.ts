@@ -1,11 +1,13 @@
-import type { AppState, BlockId, Place, Routine, Section, Settings, SharedBasket, ShoppingItem, ShoppingMemory, Task } from '../../types'
-import { MAX_BASKETS, cleanBasketName, normalizeRoomLink } from '../baskets'
+import type { AppState, BlockId, Note, NoteFolder, Place, Routine, Section, Settings, SharedBasket, ShoppingItem, ShoppingMemory, Task } from '../../types'
+import { cleanBasketName, normalizeRoomLink } from '../baskets'
 import { normalizeSection, normalizeTask } from '../backup'
 import { isValidTime } from '../date'
 import { isLanguageSetting } from '../i18n'
+import { normalizeFolder } from '../notes/model'
 import { normalizePlace } from '../places'
 import { normalizeRoutine } from '../routines'
-import { MAX_SHOPPING_ITEMS, MAX_SHOPPING_MEMORY, normalizeItem, normalizeMemory, shoppingKey } from '../shopping'
+import { capHistory, capItems, normalizeItem, normalizeMemory, shoppingKey } from '../shopping'
+import { noteFields, noteFromFields } from './noteRecords'
 
 /**
  * El estado repartido en registros (`docs/sincronizacion.md`): cada tarea, sección, lugar, rutina o cosa de
@@ -14,11 +16,36 @@ import { MAX_SHOPPING_ITEMS, MAX_SHOPPING_MEMORY, normalizeItem, normalizeMemory
  */
 export type Fields = Readonly<Record<string, unknown>>
 
-/** Un registro que cambia: su valor nuevo, o `null` si se ha borrado. */
+/**
+ * Un registro que cambia: su valor nuevo, o `null` si se ha borrado. `fields`, los campos que han cambiado fuera: los
+ * demás se dejan como estén, por si aquí se acaban de tocar.
+ */
 export interface SyncChange {
   key: string
   value: Fields | null
+  fields?: readonly string[]
 }
+
+/**
+ * Los tipos de registro que entiende esta versión. Lo que llega de otro tipo se tira sin guardarlo, y quien pase a
+ * entender uno más vuelve a leer la sala entera (`Replica`): hay que añadirlo aquí al crearlo.
+ */
+export const RECORD_KINDS = 'bfghinprst'
+
+const PERSONAL_GLOBALS: ReadonlySet<string> = new Set(['g:shop', 'g:settings', 'g:collapsed'])
+
+/** Si esta versión sabe qué hacer con un registro de esa sala. En una cesta compartida solo hay cosas de la cesta. */
+export function isKnownKey(key: string, scope: string): boolean {
+  const [kind] = splitKey(key)
+  if (scope !== PERSONAL) return kind === 'i' || kind === 'h' || key === 'g:meta'
+  return kind === 'g' ? PERSONAL_GLOBALS.has(key) : kind.length === 1 && RECORD_KINDS.includes(kind)
+}
+
+/**
+ * Los tipos que la 1.9 no conoce. Van en un sobre que ella no sabe abrir (`crypto.ts`): si los leyera, los guardaría y
+ * al arrancar otra vez, como no los ve en su estado, los borraría para todos.
+ */
+export const isNewKind = (key: string): boolean => key.startsWith('n:') || key.startsWith('f:')
 
 export const PERSONAL = 'personal'
 
@@ -71,6 +98,8 @@ export function personalRecords(state: AppState): Map<string, Fields> {
   for (const section of state.sections) out.set(`s:${section.id}`, fieldsOf(section))
   for (const place of state.places) out.set(`p:${place.id}`, fieldsOf(place))
   for (const routine of state.routines) out.set(`r:${routine.id}`, fieldsOf(routine))
+  for (const note of state.notes) out.set(`n:${note.id}`, noteFields(note))
+  for (const folder of state.noteFolders) out.set(`f:${folder.id}`, fieldsOf(folder))
   addShopping(out, state.shopping.items, state.shopping.history)
   out.set('g:shop', { placeId: state.shopping.placeId })
   const { theme, language, digest, dayStart } = state.settings
@@ -106,46 +135,62 @@ function upsertMemory(history: readonly ShoppingMemory[], key: string, value: Fi
   return index < 0 ? [...history, memory] : history.map((item, at) => (at === index ? memory : item))
 }
 
-const withId = (id: string, value: Fields | null) => (value ? { ...value, id } : null)
+/** Lo que llega puesto encima de lo que hay (`current`): solo lo que ha cambiado fuera. */
+function onto(current: Fields | null, { value, fields }: SyncChange): Fields | null {
+  if (!value || !current || !fields) return value
+  const next: Record<string, unknown> = { ...current }
+  for (const field of fields) next[field] = value[field] ?? null
+  return next
+}
+
+/** Aplica un cambio al elemento de esa id: `read` saca su valor saneado de los campos (o `null` si no se entiende). */
+function applyTo<T extends { id: string }>(
+  list: readonly T[],
+  id: string,
+  change: SyncChange,
+  read: (raw: Record<string, unknown>) => T | null,
+  fields: (item: T) => Fields = fieldsOf,
+): readonly T[] {
+  const current = list.find((item) => item.id === id)
+  const value = onto(current ? fields(current) : null, change)
+  return upsert(list, id, value && read({ ...value, id }))
+}
 
 interface Lists {
   tasks: readonly Task[]
   sections: readonly Section[]
   places: readonly Place[]
   routines: readonly Routine[]
+  notes: readonly Note[]
+  folders: readonly NoteFolder[]
   items: readonly ShoppingItem[]
   history: readonly ShoppingMemory[]
 }
 
 /** Las listas con un registro aplicado. Lo que no se entiende se ignora: viene de otro dispositivo. */
-function applyEntity(lists: Lists, kind: string, id: string, value: Fields | null): Lists {
+function applyEntity(lists: Lists, kind: string, id: string, change: SyncChange): Lists {
   switch (kind) {
     case 't':
       // La sección se conserva aunque aún no haya llegado: llega en el mismo lote o en el siguiente.
-      return { ...lists, tasks: upsert(lists.tasks, id, value ? keepSection(normalizeTask(withId(id, value)), value) : null) }
+      return { ...lists, tasks: applyTo(lists.tasks, id, change, (raw) => keepSection(normalizeTask(raw), raw)) }
     case 's':
-      return { ...lists, sections: upsert(lists.sections, id, value ? normalizeSection(withId(id, value)) : null) }
+      return { ...lists, sections: applyTo(lists.sections, id, change, normalizeSection) }
     case 'p':
-      return { ...lists, places: upsert(lists.places, id, value ? normalizePlace(withId(id, value)) : null) }
+      return { ...lists, places: applyTo(lists.places, id, change, normalizePlace) }
     case 'r':
-      return { ...lists, routines: upsert(lists.routines, id, value ? normalizeRoutine(withId(id, value)) : null) }
+      return { ...lists, routines: applyTo(lists.routines, id, change, normalizeRoutine) }
     case 'i':
-      return { ...lists, items: upsert(lists.items, id, value ? normalizeItem(withId(id, value)) : null) }
+      return { ...lists, items: applyTo(lists.items, id, change, normalizeItem) }
     case 'h':
-      return { ...lists, history: upsertMemory(lists.history, id, value) }
+      return { ...lists, history: upsertMemory(lists.history, id, change.value) }
+    case 'n':
+      return { ...lists, notes: applyTo(lists.notes, id, change, (raw) => noteFromFields(id, raw), noteFields) }
+    case 'f':
+      return { ...lists, folders: applyTo(lists.folders, id, change, normalizeFolder) }
     default:
       return lists
   }
 }
-
-/**
- * Una cesta compartida la llena cualquiera de sus miembros: lo que llega no pasa de lo que cabe en una cesta
- * (lo pendiente y otro tanto comprado), y lo que ya había se queda antes que lo nuevo.
- */
-const MAX_RECEIVED_ITEMS = MAX_SHOPPING_ITEMS * 2
-
-const capItems = (items: readonly ShoppingItem[]): ShoppingItem[] => items.slice(0, MAX_RECEIVED_ITEMS)
-const capHistory = (history: readonly ShoppingMemory[]): ShoppingMemory[] => history.slice(0, MAX_SHOPPING_MEMORY)
 
 function keepSection(task: Task | null, value: Fields): Task | null {
   if (!task || !task.date || typeof value.sectionId !== 'string') return task
@@ -179,7 +224,6 @@ function applyCollapsed(collapsed: AppState['collapsed'], value: Fields | null):
 function applyBasketLink(baskets: readonly SharedBasket[], id: string, value: Fields | null): readonly SharedBasket[] {
   const current = baskets.find((basket) => basket.id === id) ?? null
   if (!value) return upsert(baskets, id, null)
-  if (!current && baskets.length >= MAX_BASKETS) return baskets
   const link = normalizeRoomLink(value)
   if (!link || link.room !== id) return baskets
   const placeId = typeof value.placeId === 'string' ? value.placeId : null
@@ -192,16 +236,17 @@ function applyBasketLink(baskets: readonly SharedBasket[], id: string, value: Fi
 }
 
 function applyPersonal(state: AppState, changes: readonly SyncChange[]): AppState {
-  let lists: Lists = { ...state, items: state.shopping.items, history: state.shopping.history }
+  let lists: Lists = { ...state, folders: state.noteFolders, items: state.shopping.items, history: state.shopping.history }
   let { settings, collapsed, baskets } = state
   let placeId = state.shopping.placeId
-  for (const { key, value } of changes) {
+  for (const change of changes) {
+    const { key, value } = change
     const [kind, id] = splitKey(key)
     if (key === 'g:settings') settings = applySettings(settings, value)
     else if (key === 'g:collapsed') collapsed = applyCollapsed(collapsed, value)
     else if (key === 'g:shop') placeId = value && typeof value.placeId === 'string' ? value.placeId : null
     else if (kind === 'b') baskets = applyBasketLink(baskets, id, value) as SharedBasket[]
-    else lists = applyEntity(lists, kind, id, value)
+    else lists = applyEntity(lists, kind, id, change)
   }
   return {
     ...state,
@@ -209,6 +254,8 @@ function applyPersonal(state: AppState, changes: readonly SyncChange[]): AppStat
     sections: lists.sections as Section[],
     places: lists.places as Place[],
     routines: lists.routines as Routine[],
+    notes: lists.notes as Note[],
+    noteFolders: lists.folders as NoteFolder[],
     shopping: { items: capItems(lists.items), history: capHistory(lists.history), placeId },
     settings,
     collapsed,
@@ -219,18 +266,47 @@ function applyPersonal(state: AppState, changes: readonly SyncChange[]): AppStat
 function applyBasket(state: AppState, id: string, changes: readonly SyncChange[]): AppState {
   const basket = state.baskets.find((item) => item.id === id)
   if (!basket) return state
-  let lists: Lists = { tasks: [], sections: [], places: [], routines: [], items: basket.items, history: basket.history }
+  let lists: Lists = { tasks: [], sections: [], places: [], routines: [], notes: [], folders: [], items: basket.items, history: basket.history }
   let name = basket.name
-  for (const { key, value } of changes) {
+  for (const change of changes) {
+    const { key, value } = change
     if (key === 'g:meta') {
       name = (value && isObject(value) && cleanBasketName(value.name)) || name
       continue
     }
     const [kind, entity] = splitKey(key)
-    if (kind === 'i' || kind === 'h') lists = applyEntity(lists, kind, entity, value)
+    if (kind === 'i' || kind === 'h') lists = applyEntity(lists, kind, entity, change)
   }
   const next = { ...basket, name, items: capItems(lists.items), history: capHistory(lists.history) }
   return { ...state, baskets: state.baskets.map((item) => (item === basket ? next : item)) }
+}
+
+/** Lo justo de un estado para aplicarle un registro suelto. */
+const BLANK = {
+  tasks: [],
+  sections: [],
+  places: [],
+  routines: [],
+  notes: [],
+  noteFolders: [],
+  shopping: { items: [], history: [], placeId: null },
+  baskets: [],
+  collapsed: { overdue: false, backlog: false, routines: false },
+  settings: syncedDefaults(),
+} as unknown as AppState
+
+/**
+ * Un registro con un cambio recibido encima, tal como quedará en el estado de esta versión (que lo sanea al leerlo). Es
+ * lo que se verá si aquí no se toca nada más: lo que se salga de esto es un cambio hecho aquí.
+ */
+export function applied(current: Fields | null, change: SyncChange): Fields | null {
+  const { key, value } = change
+  if (key === 'g:meta') {
+    const name = value ? cleanBasketName(value.name) : ''
+    return name ? { name } : current
+  }
+  const before: SyncChange[] = current ? [{ key, value: current }] : []
+  return personalRecords(applyPersonal(BLANK, [...before, change])).get(key) ?? null
 }
 
 /** Aplica lo que llega de una sala: `scope` es `personal` o el id de una cesta compartida. */

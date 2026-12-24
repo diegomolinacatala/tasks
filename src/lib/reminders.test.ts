@@ -1,5 +1,5 @@
-import { describe, expect, test } from 'vitest'
-import type { Place, Task } from '../types'
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
+import type { Place, Reminder, Task } from '../types'
 import { toInstant } from './date'
 import {
   MAX_REMINDERS,
@@ -58,6 +58,33 @@ describe('resolveAt', () => {
   })
 })
 
+describe('el cambio de hora', () => {
+  // En Madrid, la madrugada del 25 de octubre de 2026 dura una hora más; la del 28 de marzo de 2027, una menos.
+  beforeAll(() => {
+    vi.stubEnv('TZ', 'Europe/Madrid')
+  })
+  afterAll(() => {
+    vi.unstubAllEnvs()
+  })
+  const DAY = 24 * 60
+
+  test('«1 día antes» suena la víspera a la misma hora del reloj', () => {
+    const autumn = task({ id: 'a', date: '2026-10-25', time: '09:00' })
+    const dayBefore = resolveAt(autumn, { kind: 'before', minutes: DAY })
+    expect(dayBefore).toBe(toInstant('2026-10-24', '09:00'))
+    expect(taskInstant(autumn)! - dayBefore!).toBe((DAY + 60) * MINUTE)
+    expect(resolveAt(autumn, { kind: 'before', minutes: 3 * DAY })).toBe(toInstant('2026-10-22', '09:00'))
+
+    const spring = task({ id: 'b', date: '2027-03-28', time: '09:00' })
+    expect(resolveAt(spring, { kind: 'before', minutes: DAY })).toBe(toInstant('2027-03-27', '09:00'))
+  })
+
+  test('las horas son horas: «2 h antes» no mira el reloj', () => {
+    const early = task({ id: 'a', date: '2026-10-25', time: '04:00' })
+    expect(resolveAt(early, { kind: 'before', minutes: 120 })).toBe(taskInstant(early)! - 120 * MINUTE)
+  })
+})
+
 describe('isPending / nextReminderAt', () => {
   const t = task({
     id: 'a',
@@ -81,6 +108,50 @@ describe('isPending / nextReminderAt', () => {
   test('lo pasado no está pendiente', () => {
     expect(isPending(t, { kind: 'at', at: NOW - MINUTE }, NOW)).toBe(false)
     expect(nextReminderAt(task({ id: 'b' }), NOW)).toBeNull()
+  })
+})
+
+describe('avisos de una tarea con plazo', () => {
+  // Del lunes 7 al domingo 13; hoy es viernes 11, a las 10:00.
+  const onTime = { kind: 'before', minutes: 0 } as const
+  const dayBefore = { kind: 'before', minutes: 24 * 60 } as const
+  const period = (partial: Partial<Task> = {}) => task({ id: 'p', date: '2026-09-07', until: '2026-09-13', time: '09:00', ...partial })
+  const next = (draft: typeof onTime | typeof dayBefore, partial: Partial<Task> = {}, now = NOW) =>
+    nextReminderAt(period({ reminders: [{ id: 'r', ...draft } as Reminder], ...partial }), now)
+
+  test('pasada la hora de hoy sigue vivo: el siguiente es el de mañana', () => {
+    expect(isPending(period(), onTime, NOW)).toBe(true)
+    expect(reminderIssue(period(), onTime, NOW, [], true)).toBeNull()
+    expect(next(onTime)).toBe(toInstant('2026-09-12', '09:00'))
+  })
+
+  test('antes de su hora, el de hoy; antes de empezar, el de su primer día', () => {
+    expect(next(onTime, { time: '18:00' })).toBe(toInstant(TODAY, '18:00'))
+    expect(next(onTime, { date: '2026-09-14', until: '2026-09-18' })).toBe(toInstant('2026-09-14', '09:00'))
+  })
+
+  test('el último día, pasada la hora, ya no queda ninguno', () => {
+    const late = toInstant('2026-09-13', '09:30')
+    expect(isPending(period(), onTime, late)).toBe(false)
+    expect(reminderIssue(period(), onTime, late, [], true)).toBe('past')
+    expect(next(onTime, {}, late)).toBeNull()
+  })
+
+  test('«1 día antes» cuenta para cada día que quede: el siguiente es la víspera del próximo', () => {
+    expect(next(dayBefore, { time: '18:00' })).toBe(toInstant(TODAY, '18:00'))
+    expect(next(dayBefore)).toBe(toInstant('2026-09-12', '09:00'))
+    // Mañana es el último día: su víspera era hoy a las 9.
+    expect(next(dayBefore, { until: '2026-09-12' })).toBeNull()
+  })
+
+  test('hecha no avisa; sin hora no hay de qué contar', () => {
+    expect(isPending(period({ done: true }), onTime, NOW)).toBe(false)
+    expect(reminderIssue(period({ time: null }), onTime, NOW, [], true)).toBe('no-time')
+  })
+
+  test('los atajos ofrecen lo que aún puede sonar algún día del plazo', () => {
+    const keys = reminderPresets(period(), NOW).map((preset) => preset.key)
+    expect(keys.slice(0, 4)).toEqual(['on-time', 'before-15', 'before-60', 'before-1d'])
   })
 })
 

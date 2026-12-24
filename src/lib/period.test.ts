@@ -11,6 +11,7 @@ import {
   endOfMonth,
   hasPeriod,
   isCarried,
+  landingDay,
   lastDay,
   onOrAfter,
   periodDays,
@@ -66,6 +67,15 @@ describe('el día en que se ve', () => {
     expect(shownDay(task({ done: true, completedAt: toInstant('2026-09-09', '18:00') }), TODAY)).toBe('2026-09-09')
     expect(shownDay(task({ done: true, completedAt: toInstant('2026-09-20', '18:00') }), TODAY)).toBe('2026-09-13')
     expect(isCarried(task({ done: true, completedAt: toInstant('2026-09-07', '9:00') }), TODAY)).toBe(false)
+  })
+
+  test('soltarla en uno de sus días ya pasados la deja en hoy; en uno por venir, la lleva a él', () => {
+    expect(landingDay(task(), '2026-09-07', TODAY)).toBe(TODAY)
+    expect(landingDay(task(), '2026-09-10', TODAY)).toBe(TODAY)
+    expect(landingDay(task(), '2026-09-12', TODAY)).toBe('2026-09-12')
+    // Más allá del final deja de ser un plazo; sin plazo, el día que se diga.
+    expect(landingDay(task(), '2026-09-14', TODAY)).toBe('2026-09-14')
+    expect(landingDay(task({ until: null }), '2026-09-10', TODAY)).toBe('2026-09-10')
   })
 
   test('un final que no va después del día no es un plazo', () => {
@@ -154,6 +164,7 @@ describe('al escribirlo', () => {
     ['entregar el informe hasta el 15 de octubre', 'Entregar el informe', TODAY, '2026-10-15', 'Hasta el 15 oct'],
     ['preparar el viaje del lunes al miércoles', 'Preparar el viaje', '2026-09-14', '2026-09-16', 'Del 14 al 16 sept'],
     ['pintar la valla entre el lunes y el jueves', 'Pintar la valla', '2026-09-14', '2026-09-17', 'Del 14 al 17 sept'],
+    ['pintar la valla martes a jueves', 'Pintar la valla', '2026-09-15', '2026-09-17', 'Del 15 al 17 sept'],
     ['curso del 20 al 25', 'Curso', '2026-09-20', '2026-09-25', 'Del 20 al 25 sept'],
     ['mudanza del 28 de septiembre al 3 de octubre', 'Mudanza', '2026-09-28', '2026-10-03', 'Del 28 sept al 3 oct'],
   ])('«%s»', (input, title, date, until, label) => {
@@ -220,6 +231,10 @@ describe('al escribirlo', () => {
     expect(parseTask('send the report by tuesday', NOW)).toMatchObject({ title: 'send the report', until: '2026-09-15', label: 'Until Tuesday' })
     expect(parseTask('pay rent until Oct 15', NOW)).toMatchObject({ until: '2026-10-15' })
     expect(parseTask('paint the fence between monday and thursday', NOW)).toMatchObject({ date: '2026-09-14', until: '2026-09-17' })
+    expect(parseTask('conference tuesday to thursday', NOW)).toMatchObject({ title: 'conference', date: '2026-09-15', until: '2026-09-17' })
+    expect(parseTask('off work tue-thu', NOW)).toMatchObject({ title: 'off work', date: '2026-09-15', until: '2026-09-17' })
+    // Cambiar algo de un día a otro no es un plazo.
+    expect(parseTask('move the dentist monday to tuesday', NOW).until).toBeUndefined()
     expect(parseTask('meeting friday next week', NOW)).toMatchObject({ date: '2026-09-18' })
     expect(parseTask('meeting friday next week', NOW).until).toBeUndefined()
     expect(parseTask('meeting friday this week at 3pm', NOW)).toMatchObject({ date: '2026-09-18', time: '15:00' })

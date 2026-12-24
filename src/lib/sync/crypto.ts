@@ -47,21 +47,77 @@ export async function recordId(keys: RoomKeys, logical: string): Promise<string>
   return toBase64Url(new Uint8Array(signature)).slice(0, 22)
 }
 
-export async function seal(key: CryptoKey, value: unknown): Promise<string> {
+async function encrypt(key: CryptoKey, data: Uint8Array<ArrayBuffer>): Promise<string> {
   const iv = random(12)
-  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(JSON.stringify(value)))
-  const out = new Uint8Array(iv.length + data.byteLength)
+  const box = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data)
+  const out = new Uint8Array(iv.length + box.byteLength)
   out.set(iv)
-  out.set(new Uint8Array(data), iv.length)
+  out.set(new Uint8Array(box), iv.length)
   return toBase64Url(out)
+}
+
+export const seal = (key: CryptoKey, value: unknown): Promise<string> => encrypt(key, encoder.encode(JSON.stringify(value)))
+
+/**
+ * Lo que va delante de una nota: comprimida o, en un navegador que no sabe, tal cual. No es el principio de ningún JSON:
+ * la 1.9, que daría por borrado lo que no conoce, ni siquiera lo abre.
+ */
+const PACKED = 1
+const PLAIN = 2
+/** Lo más que se acepta al descomprimir: unas pocas letras pueden inflarse hasta ocupar toda la memoria. */
+const MAX_UNPACKED_BYTES = 16 * 1024 * 1024
+
+async function through(bytes: Uint8Array<ArrayBuffer>, stream: CompressionStream | DecompressionStream): Promise<Uint8Array<ArrayBuffer>> {
+  const reader = new Blob([bytes]).stream().pipeThrough(stream).getReader()
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.byteLength
+    if (size > MAX_UNPACKED_BYTES) {
+      await reader.cancel().catch(() => undefined)
+      throw new Error('demasiado grande')
+    }
+    chunks.push(value)
+  }
+  const out = new Uint8Array(size)
+  let at = 0
+  for (const chunk of chunks) {
+    out.set(chunk, at)
+    at += chunk.byteLength
+  }
+  return out
+}
+
+async function deflated(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer> | null> {
+  try {
+    return await through(bytes, new CompressionStream('deflate-raw'))
+  } catch {
+    return null
+  }
+}
+
+/** Como `seal`, comprimido antes de cifrar: las notas, que son texto y pueden ser largas. */
+export async function sealPacked(key: CryptoKey, value: unknown): Promise<string> {
+  const plain = encoder.encode(JSON.stringify(value))
+  const packed = await deflated(plain)
+  const content = packed ?? plain
+  const data = new Uint8Array(content.length + 1)
+  data[0] = packed ? PACKED : PLAIN
+  data.set(content, 1)
+  return encrypt(key, data)
 }
 
 /** Lo descifrado, o `null` si no se puede (otra clave, datos rotos). */
 export async function unseal(key: CryptoKey, text: string): Promise<unknown> {
   try {
     const bytes = fromBase64Url(text)
-    const data = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, key, bytes.slice(12))
-    return JSON.parse(decoder.decode(data))
+    const box = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.slice(0, 12) }, key, bytes.slice(12))
+    const data = new Uint8Array(box)
+    if (data[0] === PLAIN) return JSON.parse(decoder.decode(data.slice(1)))
+    const json = data[0] === PACKED ? await through(data.slice(1), new DecompressionStream('deflate-raw')) : data
+    return JSON.parse(decoder.decode(json))
   } catch {
     return null
   }

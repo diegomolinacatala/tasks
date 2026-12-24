@@ -13,6 +13,8 @@ enum WidgetStore {
     static let routinesKind = "TasksRoutines"
     /** El widget de la Bandeja: lo que no tiene fecha. */
     static let inboxKind = "TasksInbox"
+    /** El widget de Notas. */
+    static let notesKind = "TasksNotes"
     /** El micrófono: abrir la app escuchando. Widget y, con iOS 18, control. */
     static let dictateKind = "TasksDictate"
     static let dictateControlKind = "TasksDictateControl"
@@ -22,6 +24,9 @@ enum WidgetStore {
     private static let version = 1
     private static let snapshotFile = "widget-snapshot.json"
     private static let changesFile = "widget-changes.json"
+    /** Donde se aparta lo marcado mientras la app lo recoge. */
+    private static let takenFile = "widget-changes-taken.json"
+    private static let lock = NSLock()
 
     enum StoreError: Error {
         case unavailable
@@ -71,6 +76,12 @@ enum WidgetStore {
             changed.done = done
             return changed
         }
+    }
+
+    /** Las primeras notas, como en la lista de la app. `nil` sin foto o con una de antes de las notas. */
+    static func notes() -> [WidgetNote]? {
+        guard let snapshot = read(WidgetSnapshot.self, snapshotFile), snapshot.version == version else { return nil }
+        return snapshot.notes
     }
 
     /**
@@ -127,12 +138,12 @@ enum WidgetStore {
         guard let snapshot = read(WidgetSnapshot.self, snapshotFile) else { return nil }
         let saved = snapshot.tasks.first(where: { $0.id == id })?.done ?? snapshot.inbox?.first(where: { $0.id == id })?.done
         guard let saved else { return nil }
-        var changes = loadChanges()
-        let done = !(changes.done[id] ?? saved)
-        // Si vuelve a como está en la app, no hay nada que aplicar.
-        changes.done[id] = done == saved ? nil : done
-        save(changes)
-        return done
+        return change { changes in
+            let done = !(changes.done[id] ?? saved)
+            // Se apunta siempre cómo queda, aunque sea como en la foto: puede ir por detrás de la app.
+            changes.done[id] = done
+            return done
+        }
     }
 
     /** Tacha o destacha una rutina ese día. Devuelve cómo queda, o `nil` si ya no está en la foto. */
@@ -145,21 +156,12 @@ enum WidgetStore {
 
     /** Deja una rutina hecha o sin hacer ese día (el botón "Hecha" de su aviso). */
     static func setRoutine(_ id: String, day: String, done: Bool) {
-        guard let snapshot = read(WidgetSnapshot.self, snapshotFile) else { return }
-        let saved = snapshot.routines?.first(where: { $0.id == id })?.done.contains(day) ?? false
-        var changes = loadChanges()
-        var days = changes.routines[id] ?? [:]
-        // Si vuelve a como está en la app, no hay nada que aplicar.
-        days[day] = done == saved ? nil : done
-        changes.routines[id] = days.isEmpty ? nil : days
-        save(changes)
+        change { $0.routines[id, default: [:]][day] = done }
     }
 
     /** El widget quitó avisos: la app tiene que volver a programarlos aunque su plan no cambie. */
     static func markReschedule() {
-        var changes = loadChanges()
-        changes.reschedule = true
-        save(changes)
+        change { $0.reschedule = true }
     }
 
     /**
@@ -184,11 +186,24 @@ enum WidgetStore {
 
     /** Para la app: lo pendiente de aplicar, y se vacía. */
     static func takeChanges() -> WidgetChanges {
-        let changes = loadChanges()
-        if let url = file(changesFile) {
-            try? FileManager.default.removeItem(at: url)
-        }
+        guard let url = file(changesFile), let taken = file(takenFile) else { return WidgetChanges() }
+        // Se aparta cambiándole el nombre, que es de una vez: lo que se marque a la vez va a un fichero nuevo.
+        try? FileManager.default.removeItem(at: taken)
+        try? FileManager.default.moveItem(at: url, to: taken)
+        let changes = read(WidgetChanges.self, takenFile) ?? WidgetChanges()
+        try? FileManager.default.removeItem(at: taken)
         return changes
+    }
+
+    /** Leer, cambiar y guardar de una vez: dos círculos tocados casi a la vez no se pisan. */
+    @discardableResult
+    private static func change<T>(_ edit: (inout WidgetChanges) -> T) -> T {
+        lock.lock()
+        defer { lock.unlock() }
+        var changes = loadChanges()
+        let result = edit(&changes)
+        save(changes)
+        return result
     }
 
     private static func loadChanges() -> WidgetChanges {
@@ -295,6 +310,16 @@ struct WidgetInboxTask: Codable, Hashable, Identifiable {
     }
 }
 
+/** Nota (`WidgetNote` en `src/lib/widget.ts`): su primera línea, la que sigue y cuándo se tocó. */
+struct WidgetNote: Codable, Hashable, Identifiable {
+    let id: String
+    let title: String
+    let snippet: String
+    /** Último cambio, en milisegundos desde 1970. */
+    let at: Double
+    let pinned: Bool
+}
+
 struct WidgetSnapshot: Codable {
     let version: Int
     let tasks: [WidgetTask]
@@ -302,6 +327,8 @@ struct WidgetSnapshot: Codable {
     let routines: [WidgetRoutine]?
     /** Falta en las fotos de antes del widget de la Bandeja. */
     let inbox: [WidgetInboxTask]?
+    /** Falta en las fotos de antes de las notas. */
+    let notes: [WidgetNote]?
     /** `es` o `en`, ya resuelto por la app. Falta en las fotos de antes del inglés. */
     let language: String?
     /** Minutos que el día de las rutinas va detrás del calendario. Falta en las fotos de antes: medianoche. */
@@ -398,12 +425,18 @@ struct WidgetDay {
         return iso(moved)
     }
 
-    /** Las próximas `count` horas a las que cambia el día de las rutinas, después de `now`. */
+    /**
+     * Las próximas `count` horas a las que cambia el día de las rutinas, después de `now`. Por la hora del
+     * reloj, no sumando minutos a medianoche: el día en que cambia la hora oficial, las 4:00 son las 4:00.
+     */
     static func routineDayStarts(after now: Date, shift: Int, count: Int) -> [Date] {
+        let minutes = (shift % 1440 + 1440) % 1440
+        // Con 22:00 (`shift` -120), el día de las rutinas empieza la víspera.
+        let first = shift < 0 ? -1 : 0
         let start = calendar.startOfDay(for: now)
-        return (0...count + 1)
+        return (first...first + count + 1)
             .compactMap { calendar.date(byAdding: .day, value: $0, to: start) }
-            .map { $0.addingTimeInterval(TimeInterval(shift * 60)) }
+            .compactMap { calendar.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: $0) }
             .filter { $0 > now }
             .prefix(count)
             .map { $0 }
@@ -422,7 +455,8 @@ struct WidgetDay {
 
 /**
  * Enlaces del widget a la app: `<esquema>://today`, `://compose` (`://compose/inbox` desde la Bandeja),
- * `://routines`, `://backlog`, `://dictate` (abrir escuchando) y `://task/<id>`.
+ * `://routines`, `://backlog`, `://dictate` (abrir escuchando), `://notes`, `://note` (una nueva),
+ * `://note/<id>` y `://task/<id>`.
  */
 enum WidgetLink {
     /** Igual que `CFBundleURLSchemes` en el Info.plist de la app. */
@@ -434,9 +468,15 @@ enum WidgetLink {
     static var backlog: URL { link("backlog") }
     static var composeInbox: URL { link("compose", path: "/inbox") }
     static var dictate: URL { link("dictate") }
+    static var notes: URL { link("notes") }
+    static var newNote: URL { link("note") }
 
     static func task(_ id: String) -> URL {
         link("task", path: "/" + id)
+    }
+
+    static func note(_ id: String) -> URL {
+        link("note", path: "/" + id)
     }
 
     /** Acción para `NativeActions`; `nil` si el enlace no es del widget. */
@@ -453,6 +493,11 @@ enum WidgetLink {
             return ["type": "backlog"]
         case "dictate":
             return ["type": "dictate"]
+        case "notes":
+            return ["type": "notes"]
+        case "note":
+            let id = url.lastPathComponent
+            return id.isEmpty || id == "/" ? ["type": "note"] : ["type": "note", "noteId": id]
         case "task":
             let id = url.lastPathComponent
             return id.isEmpty || id == "/" ? nil : ["type": "open", "taskId": id]

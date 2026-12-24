@@ -10,12 +10,12 @@ import { canMoveEvent, eventKey, eventSpan, movedStart } from '../../lib/calenda
 import { dayHeading, isoOfInstant, monthYear, relativeLabel, shortTime } from '../../lib/date'
 import { spanLabel } from '../../lib/duration'
 import { placementsOf } from '../../lib/order'
-import { lastDay, shownDay } from '../../lib/period'
+import { landingDay, lastDay, shownDay } from '../../lib/period'
 import { haptic } from '../../lib/platform/feedback'
 import { routinesOn } from '../../lib/routines'
 import type { SlotAnchor, SlotGap } from '../../lib/slot'
-import { EDGE_FIRST_TICK_MS, EDGE_GRACE_PX, EDGE_TICK_MS, LAST_SLOT, SLOT_END, SLOT_STEP, gapAt, slotPoint, suggestedStart, timeAt } from '../../lib/slot'
-import type { TimelineItem, TimelineRow } from '../../lib/timeline'
+import { EDGE_FIRST_TICK_MS, EDGE_GRACE_PX, EDGE_TICK_MS, LAST_SLOT, SLOT_STEP, gapAt, slotPoint, suggestedStart, timeAt } from '../../lib/slot'
+import type { TimelineItem } from '../../lib/timeline'
 import { buildTimeline, timelineItems } from '../../lib/timeline'
 import { useNowMinutes } from '../../hooks/useNow'
 import { useCopy } from '../../state/LanguageProvider'
@@ -35,6 +35,7 @@ import { useTaskActions } from '../task/useTaskActions'
 import { IconChevronDown, IconFeather, IconPlus } from '../ui/Icons'
 import { useToast } from '../ui/Toast'
 import { AllDayEvents } from './AllDayEvents'
+import { TIMED_ROWS, TOP_ROWS, pointerY, rowAfter, spareRoom } from './slotDrag'
 
 // La tarjeta de soltar en el horario (con la cinta de horas) solo hace falta al soltar: va en su trozo,
 // pedido en cuanto se empieza a arrastrar para que al soltar ya esté.
@@ -136,37 +137,6 @@ type SlotCardState =
   | { type: 'event'; key: string; title: string; before: string; start: number; duration: number }
 
 /**
- * Las filas del horario que dicen su hora (también las de los carriles y la de lo que se arrastra, que
- * sigue ocupando su sitio): a su altura se lee la hora del dedo.
- */
-const TIMED_ROWS = '.timeline li[data-from]'
-/** Las de arriba del todo: la última dice dónde acaba el día que se ve. */
-const TOP_ROWS = ':scope > .timeline > li[data-from]'
-
-/**
- * La altura del dedo en pantalla; con el teclado (sin dedo), el centro de lo cogido. Lo movido sale del
- * rectángulo de lo cogido y no de `delta`, que suma lo que la lista se haya desplazado sola (el auto-scroll):
- * las filas se miden en la pantalla, así que el dedo también.
- */
-function pointerY(event: DragMoveEvent): number | null {
-  const start = event.activatorEvent
-  const touch = typeof TouchEvent !== 'undefined' && start instanceof TouchEvent ? (start.touches[0] ?? start.changedTouches[0]) : null
-  const y = touch ? touch.clientY : start instanceof MouseEvent ? start.clientY : null
-  const { initial, translated } = event.active.rect.current
-  if (y !== null && initial && translated) return y + translated.top - initial.top
-  return translated ? translated.top + translated.height / 2 : null
-}
-
-/**
- * Delante de qué fila va la tarjeta de lo soltado a esa hora: la primera que empieza después (también la
- * marca de "ahora"), o el tiempo libre en que cae.
- */
-function rowAfter(rows: readonly TimelineRow[], minutes: number): string {
-  const next = rows.find((row) => (row.kind === 'now' ? row.minutes > minutes : row.start > minutes || (row.kind === 'gap' && row.end > minutes)))
-  return next?.id ?? SLOT_END
-}
-
-/**
  * Agenda, como Structured: arriba el día en el que estás y la tira de su semana, que se despliega
  * en el mes entero (tocando el mes o tirando de ella); debajo, lo atrasado (solo hoy), el horario con
  * lo que tiene hora y la lista de lo que no la tiene, con sus secciones. Una tarea se lleva a otro
@@ -186,6 +156,8 @@ export function AgendaView({ day, today, routineDay, resetSignal = 0, onSelectDa
   const deferred = useDeferredValue(day)
   // Mientras se arrastra, el día de debajo no cambia: el gesto y lo que se confirma al soltar son de él.
   const [dragDay, setDragDay] = useState<IsoDate | null>(null)
+  // Y con un hueco al final si el día no llena la pantalla (ver `spareRoom`).
+  const [room, setRoom] = useState(0)
   const shown = dragDay ?? deferred
   const stale = shown !== day
   const now = useNowMinutes(shown === today)
@@ -214,15 +186,18 @@ export function AgendaView({ day, today, routineDay, resetSignal = 0, onSelectDa
 
   const moveToDay = (taskId: string, date: IsoDate) => {
     const task = state.tasks.find((item) => item.id === taskId)
-    if (!task || shownDay(task, today) === date) return
+    // Si se va a seguir viendo donde está (un plazo en uno de sus días ya pasados), no se ha movido.
+    const landing = task && landingDay(task, date, today)
+    if (!landing || landing === shownDay(task, today)) return
+    const before = placementsOf(state.tasks, [taskId])
     dispatch({ type: 'task/move', id: taskId, date, sectionId: task.sectionId })
     haptic('success')
-    // A un día pasado nace atrasada; fuera de su plazo lo pierde: se dice.
-    const tag = date < today ? copy.lateTag : task.until && date > task.until ? copy.noPeriodTag : ''
+    // Pendiente y a un día pasado nace atrasada; fuera de su plazo lo pierde: se dice.
+    const tag = landing < today && !task.done ? copy.lateTag : task.until && date > task.until ? copy.noPeriodTag : ''
     toast({
-      message: `${task.title} → ${capitalize(relativeLabel(date, today))}${tag}`,
+      message: `${task.title} → ${capitalize(relativeLabel(landing, today))}${tag}`,
       actionLabel: copy.undo,
-      onAction: () => dispatch({ type: 'task/move', id: taskId, date: task.date, sectionId: task.sectionId, until: task.until }),
+      onAction: () => dispatch({ type: 'tasks/place', placements: before }),
     })
   }
 
@@ -232,15 +207,16 @@ export function AgendaView({ day, today, routineDay, resetSignal = 0, onSelectDa
   const events = useDayEvents(shown)
   const calendar = useCalendar()
   const eventDays = useMemo(() => markedDays(calendar.events), [calendar.events])
-  const dayRoutines = useMemo(() => routinesOn(state.routines, shown), [state.routines, shown])
+  // El día de las rutinas que se enseñan y en cuyo diario se tachan: hoy, el de renovación, como en la
+  // Bandeja (de madrugada puede ser ayer). Las tareas y los eventos siguen el calendario.
+  const routinesDay = shown === today ? routineDay : shown
+  const dayRoutines = useMemo(() => routinesOn(state.routines, routinesDay), [state.routines, routinesDay])
   const items = useMemo(() => timelineItems(dayTasks, dayRoutines, events.timed), [dayTasks, dayRoutines, events.timed])
   // En un día que ya pasó, el tiempo libre no informa de nada.
   const rows = useMemo(() => {
     const built = buildTimeline(items, shown === today ? now : null)
     return shown < today ? built.filter((row) => row.kind !== 'gap') : built
   }, [items, shown, today, now])
-  // El día en cuyo diario se tachan las rutinas: hoy, el de renovación (de madrugada puede ser ayer).
-  const routinesDay = shown === today ? routineDay : shown
   const schedulePending = dayTasks.filter((task) => task.time && !task.done).length + dayRoutines.filter((routine) => routine.time && !routine.done.includes(routinesDay)).length
   const progress = progressOf(dayTasks)
   // Los eventos que se pueden coger: los de un calendario que se puede escribir, con hora, de este día.
@@ -635,6 +611,7 @@ export function AgendaView({ day, today, routineDay, resetSignal = 0, onSelectDa
         onDragStart={(event) => {
           void loadSlotCard().catch(() => undefined)
           setDragDay(shown)
+          setRoom(spareRoom(below.current))
           setCard(null)
           handlers.onDragStart(event)
         }}
@@ -803,6 +780,7 @@ export function AgendaView({ day, today, routineDay, resetSignal = 0, onSelectDa
           )}
         </DragOverlay>
       </DndContext>
+      {dragDay && room > 0 && <div style={{ height: room }} aria-hidden="true" />}
     </div>
   )
 }

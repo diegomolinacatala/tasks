@@ -1,10 +1,11 @@
 import AppIntents
 
 /**
- * El intent del control del micrófono (`DictateControl`, iOS 18): abre la app directamente escuchando
- * con `<esquema>://dictate`, que `SceneDelegate` convierte en la acción `dictate`. Con
- * `openAppWhenRun` iOS puede querer ejecutarlo en el proceso de la app, así que se compila en los dos
- * objetivos, como `WidgetMoveOverdueIntent`.
+ * El intent del control del micrófono (`DictateControl`, iOS 18): abre la app ya escuchando. Con
+ * `openAppWhenRun` iOS lo ejecuta en el proceso de la app, así que se compila en los dos objetivos, como
+ * `WidgetMoveOverdueIntent`, y allí `DictateOpener` deja la acción `dictate` directamente (la misma vía que
+ * `DictateTaskIntent`). No pasa por el enlace `<esquema>://dictate`: iOS solo garantiza `OpenURLIntent`
+ * con enlaces universales.
  */
 @available(iOS 18.0, *)
 struct DictateIntent: AppIntent {
@@ -14,7 +15,9 @@ struct DictateIntent: AppIntent {
     /// En Atajos ya está "Dictar tarea" de la app (`DictateTaskIntent`): este no se enseña dos veces.
     static var isDiscoverable: Bool = false
 
-    func perform() async throws -> some IntentResult & OpensIntent {
-        .result(opensIntent: OpenURLIntent(WidgetLink.dictate))
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        DictateOpener.open()
+        return .result()
     }
 }

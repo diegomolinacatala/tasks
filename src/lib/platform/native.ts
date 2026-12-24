@@ -47,6 +47,8 @@ interface TasksNativePlugin {
   ackInbox(options: { ids: string[] }): Promise<void>
   /** Apariencia de la ventana: `auto` sigue a iOS; `light` y `dark` la fijan (selectores, teclado, menús). */
   setAppearance(options: { style: 'light' | 'dark' | 'auto' }): Promise<void>
+  /** Quita (o devuelve) la barra que iOS pone encima del teclado: en Notas sobra, la nota lleva la suya. */
+  setKeyboardBar(options: { hidden: boolean }): Promise<void>
   /**
    * Foto de Apple Maps (estilo apagado, sin comercios) centrada en `center` con `span` metros de alto,
    * o encuadrando `points`. Devuelve la imagen y dónde cae cada punto, de 0 a 1.

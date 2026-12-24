@@ -214,12 +214,12 @@ export function memoryStore() {
         .sort((a, b) => a.at - b.at)
         .slice(0, limit)
     },
-    async deleteItems(keys) {
-      items = items.filter((i) => !keys.some((k) => k.deviceId === i.deviceId && k.id === i.id))
+    async deleteItems(keys, until) {
+      items = items.filter((i) => i.at > until || !keys.some((k) => k.deviceId === i.deviceId && k.id === i.id))
     },
-    async bumpAttempts(keys, retryAt) {
+    async bumpAttempts(keys, retryAt, until) {
       items = items.map((i) =>
-        keys.some((k) => k.deviceId === i.deviceId && k.id === i.id) ? { ...i, attempts: i.attempts + 1, at: retryAt } : i,
+        i.at <= until && keys.some((k) => k.deviceId === i.deviceId && k.id === i.id) ? { ...i, attempts: i.attempts + 1, at: retryAt } : i,
       )
     },
     async nextDueAt() {

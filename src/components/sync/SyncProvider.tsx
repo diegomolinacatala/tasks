@@ -6,10 +6,13 @@ import type { Invitation, LinkRequest } from '../../lib/sync/links'
 import { parseLink } from '../../lib/sync/links'
 import { PERSONAL, basketRecords, personalRecords } from '../../lib/sync/records'
 import type { MemberView, PairSession, RoomSync, SyncStatus } from '../../lib/sync/runtime'
+import { MAX_BASKETS } from '../../lib/baskets'
 import { pick } from '../../lib/i18n'
-import { useAppState, useDispatch } from '../../state/StoreProvider'
+import { receivedRev } from '../../state/reducer'
+import { useAppState, useDispatch, usePersister } from '../../state/StoreProvider'
 import type { RoomLink, SharedBasket } from '../../types'
 import { useToast } from '../ui/Toast'
+import { BasketLimitError } from './names'
 
 const API = import.meta.env.VITE_PUSH_API ?? ''
 const loadRuntime = () => import('../../lib/sync/runtime')
@@ -63,6 +66,8 @@ export function useSync(): SyncApi {
 
 const TEXT = {
   removed: { es: 'Este dispositivo ya no está vinculado.', en: 'This device is no longer linked.' },
+  mySkew: { es: 'La fecha de este dispositivo está mal: corrígela para que se sincronice.', en: 'This device’s date is wrong. Fix it so it can sync.' },
+  otherSkew: { es: 'Otro dispositivo tiene mal la fecha: sus cambios no llegan hasta que se corrija.', en: 'Another device’s date is wrong. Its changes won’t arrive until it’s fixed.' },
   basketGone: (name: string) => ({ es: `Ya no estás en la cesta «${name}».`, en: `You’re no longer in the “${name}” basket.` }),
 }
 
@@ -84,6 +89,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const state = useAppState()
   const dispatch = useDispatch()
   const toast = useToast()
+  const persister = usePersister()
   const [link, setLink] = useState<RoomLink | null>(null)
   const [ready, setReady] = useState(!API)
   const [status, setStatus] = useState<Connection>('off')
@@ -91,12 +97,42 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<LinkRequest | null>(null)
   const stateRef = useRef(state)
   stateRef.current = state
+  /** El último estado pintado: el que miran las salas y con el que se guardan. */
+  const committed = useRef(state)
   const personal = useRef<RoomSync | null>(null)
-  const baskets = useRef(new Map<string, RoomSync>())
+  /** La conexión de cada cesta, con las credenciales con las que se abrió. */
+  const baskets = useRef(new Map<string, { token: string; engine: RoomSync }>())
+  const hasWarned = useRef(false)
   /** El grupo se acaba de crear aquí: lo de este dispositivo es lo que vale (no se sella como lo más antiguo). */
   const created = useRef(false)
   /** Cestas creadas aquí: su nombre es el de verdad (quien entra después lleva uno provisional, «…»). */
   const createdBaskets = useRef(new Set<string>())
+
+  // Cada cambio del estado va a su sala.
+  useEffect(() => {
+    committed.current = state
+    const rev = receivedRev(state)
+    personal.current?.update(personalRecords(state), rev)
+    for (const basket of state.baskets) baskets.current.get(basket.id)?.engine.update(basketRecords(basket), rev)
+  }, [state])
+
+  // La copia de cada sala se escribe con el estado, en la misma transacción.
+  useEffect(() => {
+    const engines = () => [personal.current, ...[...baskets.current.values()].map((room) => room.engine)].filter((engine) => engine !== null)
+    return persister.attach({
+      capture: (saving, savedAt) => (saving === committed.current ? engines().flatMap((engine) => engine.capture(savedAt)) : []),
+      failed: () => engines().forEach((engine) => engine.saveFailed()),
+    })
+  }, [persister])
+
+  const warnSkew = useCallback(
+    (mine: boolean) => {
+      if (hasWarned.current) return
+      hasWarned.current = true
+      toast({ message: pick(mine ? TEXT.mySkew : TEXT.otherSkew), tone: 'error' })
+    },
+    [toast],
+  )
 
   useEffect(() => {
     if (!API) return
@@ -139,14 +175,14 @@ export function SyncProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const forgetLink = useCallback(async (room: string) => {
-    personal.current?.stop(false)
+    personal.current?.stop()
     personal.current = null
     await clearDeviceLink()
-    const runtime = await loadRuntime()
+    const [runtime] = await Promise.all([loadRuntime(), persister.saved()])
     await runtime.forgetRoom(room)
     setLink(null)
     setStatus('off')
-  }, [])
+  }, [persister])
 
   // Tu grupo.
   useEffect(() => {
@@ -157,8 +193,15 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       const engine = new runtime.RoomSync({
         base: API,
         link,
+        scope: PERSONAL,
         initialT: created.current ? null : 1,
-        apply: (changes) => dispatch({ type: 'sync/apply', scope: PERSONAL, changes }),
+        saved: async () => {
+          const written = await persister.saved()
+          return { records: personalRecords(written.state), savedAt: written.savedAt }
+        },
+        apply: (delivery) => dispatch({ type: 'sync/apply', scope: PERSONAL, ...delivery }),
+        onDirty: persister.touch,
+        onSkew: warnSkew,
         onStatus: setStatus,
         onGone: () => {
           toast({ message: pick(TEXT.removed) })
@@ -167,15 +210,17 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       })
       created.current = false
       personal.current = engine
-      engine.update(personalRecords(stateRef.current))
+      engine.update(personalRecords(committed.current), receivedRev(committed.current))
       void engine.start()
     })
     return () => {
       cancelled = true
+      // Lo que se sabe de la sala se guarda antes de soltarla.
+      persister.flush()
       personal.current?.stop()
       personal.current = null
     }
-  }, [link, dispatch, toast, forgetLink])
+  }, [link, dispatch, toast, forgetLink, persister, warnSkew])
 
   // Una conexión por cesta compartida.
   const basketsKey = basketKey(state.baskets)
@@ -183,53 +228,60 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     if (!API) return
     const wanted = new Map(stateRef.current.baskets.map((basket) => [basket.id, basket]))
     const running = baskets.current
-    for (const [id, engine] of running) {
-      if (wanted.has(id)) continue
-      // Ya no está (has salido desde otro de tus dispositivos): lo guardado de esa sala se olvida.
-      engine.stop(false)
+    for (const [id, room] of running) {
+      const basket = wanted.get(id)
+      // Con otras credenciales es que has vuelto a entrar: la conexión de antes ya no vale.
+      if (basket?.link.token === room.token) continue
+      room.engine.stop()
       running.delete(id)
-      void loadRuntime().then((runtime) => runtime.forgetRoom(id))
+      // Ya no está (has salido desde otro de tus dispositivos): lo guardado de esa sala se olvida.
+      if (!basket) void Promise.all([loadRuntime(), persister.saved()]).then(([runtime]) => runtime.forgetRoom(id))
     }
     const missing = [...wanted.values()].filter((basket) => !running.has(basket.id))
     if (!missing.length) return
     void loadRuntime().then((runtime) => {
-      for (const basket of missing) {
-        if (running.has(basket.id) || !stateRef.current.baskets.some((item) => item.id === basket.id)) continue
+      for (const { id } of missing) {
+        const basket = committed.current.baskets.find((item) => item.id === id)
+        if (running.has(id) || !basket) continue
         const engine = new runtime.RoomSync({
           base: API,
           link: basket.link,
+          scope: basket.id,
           initialT: createdBaskets.current.delete(basket.id) ? null : 1,
-          apply: (changes) => dispatch({ type: 'sync/apply', scope: basket.id, changes }),
+          saved: async () => {
+            const written = await persister.saved()
+            const saved = written.state.baskets.find((item) => item.id === basket.id)
+            return saved ? { records: basketRecords(saved), savedAt: written.savedAt } : null
+          },
+          apply: (delivery) => dispatch({ type: 'sync/apply', scope: basket.id, ...delivery }),
+          onDirty: persister.touch,
+          onSkew: warnSkew,
           onStatus: (next) => setBasketStatus((current) => ({ ...current, [basket.id]: next })),
           onGone: () => {
+            // De una conexión de antes de volver a entrar: la cesta sigue.
+            if (running.get(basket.id)?.engine !== engine) return
             const current = stateRef.current.baskets.find((item) => item.id === basket.id)
             toast({ message: pick(TEXT.basketGone(current?.name ?? basket.name)) })
-            running.get(basket.id)?.stop(false)
             running.delete(basket.id)
             dispatch({ type: 'basket/remove', id: basket.id })
             void runtime.forgetRoom(basket.id)
           },
         })
-        running.set(basket.id, engine)
-        engine.update(basketRecords(stateRef.current.baskets.find((item) => item.id === basket.id) ?? basket))
+        running.set(basket.id, { token: basket.link.token, engine })
+        engine.update(basketRecords(basket), receivedRev(committed.current))
         void engine.start()
       }
     })
-  }, [basketsKey, dispatch, toast])
+  }, [basketsKey, dispatch, toast, persister, warnSkew])
 
   useEffect(
     () => () => {
-      for (const engine of baskets.current.values()) engine.stop()
+      persister.flush()
+      for (const { engine } of baskets.current.values()) engine.stop()
       baskets.current.clear()
     },
-    [],
+    [persister],
   )
-
-  // Cada cambio del estado va a su sala.
-  useEffect(() => {
-    personal.current?.update(personalRecords(state))
-    for (const basket of state.baskets) baskets.current.get(basket.id)?.update(basketRecords(basket))
-  }, [state])
 
   const linkOrCreate = useCallback(async (): Promise<RoomLink> => {
     if (link) return link
@@ -246,6 +298,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       const basket = stateRef.current.baskets.find((item) => item.id === id)
       if (!basket) throw new Error('cesta desconocida')
       return basket.link
+    }
+    const checkRoom = () => {
+      if (stateRef.current.baskets.length >= MAX_BASKETS) throw new BasketLimitError()
     }
     return {
       available: Boolean(API),
@@ -290,6 +345,7 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       },
       inviteDevice: async () => (await loadRuntime()).inviteTo(API, await linkOrCreate(), 'devices'),
       createBasket: async (name, me) => {
+        checkRoom()
         const runtime = await loadRuntime()
         const room = await runtime.createLinkedRoom(API, 'basket', me)
         createdBaskets.current.add(room.room)
@@ -297,6 +353,9 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         return room.room
       },
       joinBasket: async (invitation, me) => {
+        // Ya estás dentro (el enlace llegó también por otro de tus dispositivos): no se gasta la invitación.
+        if (stateRef.current.baskets.some((basket) => basket.id === invitation.room)) return invitation.room
+        checkRoom()
         const runtime = await loadRuntime()
         const joined = await runtime.joinLinkedRoom(API, invitation, me)
         if (joined.kind !== 'basket') throw new Error('no es una cesta')
@@ -311,13 +370,14 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         const runtime = await loadRuntime()
         const room = basketLink(id)
         await runtime.removeFromRoom(API, room, room.member)
-        baskets.current.get(id)?.stop(false)
+        baskets.current.get(id)?.engine.stop()
         baskets.current.delete(id)
         dispatch({ type: 'basket/remove', id })
+        await persister.saved()
         await runtime.forgetRoom(id)
       },
     }
-  }, [link, ready, status, basketStatus, request, linkOrCreate, dispatch, forgetLink])
+  }, [link, ready, status, basketStatus, request, linkOrCreate, dispatch, forgetLink, persister])
 
   return (
     <SyncContext.Provider value={api}>

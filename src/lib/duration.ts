@@ -89,12 +89,13 @@ export function durationFromEnd(time: IsoTime, end: IsoTime): number {
  * "Todavía no": la tarea se alarga hasta `minutes` después de ahora, así que la pregunta vuelve
  * dentro de ese rato. Se cuenta desde ahora y no desde el final previsto para que responder tarde
  * (el aviso lleva un rato en la pantalla) no deje la siguiente pregunta en el pasado. Con plazo, el
- * rato empieza a su hora del día en que está, no del primero.
+ * rato empieza a su hora del día en que está, no del primero. `null` si no hay nada que alargar o si ni
+ * con el máximo acabaría después de ahora: esa pregunta ya no volvería a sonar.
  */
 export function extendedDuration(task: Task, now: number, minutes = AGAIN_MINUTES): number | null {
   const start = taskInstant(asOf(task, isoOfInstant(now)))
   if (start === null || task.duration === null) return null
   const elapsed = Math.round((now - start) / MINUTE)
   const next = clampDuration(Math.max(task.duration, elapsed) + minutes)
-  return next === task.duration ? null : next
+  return next === task.duration || start + next * MINUTE <= now ? null : next
 }

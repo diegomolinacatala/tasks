@@ -46,6 +46,7 @@ const LEADING = new RegExp(
     'recuerdame(?: que)?',
     'recordarme(?: que)?',
     'recordar que',
+    'avisame(?: de)? que',
     'me recuerdas(?: que)?',
     '(?:me )?(?:puedes|podrias) recordar(?:me)?(?: que)?',
     'acuerdate de(?: que)?',
@@ -92,7 +93,8 @@ const SUBJUNCTIVES: Record<string, string> = {
 
 export const SPANISH_TITLE: TitleRules = {
   leading: LEADING,
-  connectors: /^(?:(?:y|a|el|la|de|para|,)\s+)+|(?:\s+(?:y|a|el|la|de|para|,))+$/i,
+  // Al final, también la petición que se queda sola: "cena el viernes, recuérdamelo" → "cena".
+  connectors: /^(?:(?:y|a|el|la|del?|para|,)\s+)+|(?:\s+(?:y|a|al|el|la|de|del|para|,|recu[eé]rda(?:me(?:l[oa])?|lo)|av[ií]same(?:lo)?))+$/i,
   /** "¿Me recuerdas llamar a Ana?": pregunta entera, con lo de dentro aparte. */
   question: /^[¿¡]\s*([^¿¡?!]+?)\s*[?!]*$/,
   /** "he quedado con Pedro para cenar" → "cenar con Pedro". "para que revise…" no es una actividad. */

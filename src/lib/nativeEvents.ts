@@ -1,4 +1,5 @@
 import type { IsoDate } from '../types'
+import { clip } from './clip'
 
 /** Lo que llega del lado nativo (Siri, accesos rápidos, avisos, widget) se valida como cualquier dato externo. */
 
@@ -25,6 +26,10 @@ export type NativeAction =
   | { type: 'routines' }
   /** Widget de la Bandeja: tocarlo fuera de una tarea. */
   | { type: 'backlog' }
+  /** Nota nueva (acceso rápido, Siri, el widget de Notas); con `noteId`, esa. */
+  | { type: 'note'; noteId?: string }
+  /** Widget de Notas: tocarlo fuera de una nota. */
+  | { type: 'notes' }
   /** Algo se ha marcado fuera de la web (el "Hecha" del aviso de una rutina) con la app abierta. */
   | { type: 'widget' }
 
@@ -67,12 +72,13 @@ const isIsoDate = (value: unknown): value is IsoDate => typeof value === 'string
 export function parseNativeAction(raw: unknown): NativeAction | null {
   if (!isObject(raw)) return null
   if (raw.type === 'compose') return raw.inbox === true ? { type: 'compose', inbox: true } : { type: 'compose' }
-  if (raw.type === 'week' || raw.type === 'today' || raw.type === 'inbox' || raw.type === 'routines' || raw.type === 'backlog' || raw.type === 'widget' || raw.type === 'dictate') {
+  if (raw.type === 'week' || raw.type === 'today' || raw.type === 'inbox' || raw.type === 'routines' || raw.type === 'backlog' || raw.type === 'widget' || raw.type === 'dictate' || raw.type === 'notes') {
     return { type: raw.type }
   }
+  if (raw.type === 'note') return isId(raw.noteId) ? { type: 'note', noteId: raw.noteId } : { type: 'note' }
   if (raw.type === 'open') return isId(raw.taskId) ? { type: 'open', taskId: raw.taskId } : null
   if (raw.type !== 'add' || typeof raw.text !== 'string') return null
-  const text = raw.text.trim().slice(0, MAX_TEXT)
+  const text = clip(raw.text.trim(), MAX_TEXT)
   return text ? { type: 'add', text } : null
 }
 

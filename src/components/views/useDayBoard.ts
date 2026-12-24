@@ -6,8 +6,8 @@ import { overdueTasks, sortedSections, untimedGroupsFor } from '../../state/sele
 import type { IsoDate } from '../../types'
 import { OVERDUE, ROOT, columnKeyOf, dayOfDrop, sectionDragId, timelineOfDrop } from '../dnd/ids'
 import { buzz } from '../dnd/dnd'
-
-export type Columns = Record<string, string[]>
+import type { Columns } from './board'
+import { findColumn, hasMoved } from './board'
 
 /** Qué se arrastra: una tarea, una sección o un evento del calendario del iPhone. */
 export type DragType = 'task' | 'section' | 'event'
@@ -18,9 +18,6 @@ export interface DayDrops {
   /** Soltado en el horario, entre dos cosas: quien lo recibe sabe en qué hueco (lo sigue mientras se arrastra). */
   onTimeline: (id: string, type: DragType) => void
 }
-
-const findColumn = (columns: Columns, taskId: string) =>
-  Object.keys(columns).find((key) => columns[key]?.includes(taskId)) ?? null
 
 const targetColumn = (columns: Columns, over: Over | null) => {
   if (!over) return null
@@ -47,6 +44,8 @@ export function useDayBoard(day: IsoDate, today: IsoDate, drops: DayDrops) {
   const [preview, setPreview] = useState<Columns | null>(null)
   const [active, setActive] = useState<{ id: string; type: DragType } | null>(null)
   const previewRef = useRef<Columns | null>(null)
+  // El tablero al coger la tarea: para saber, al soltarla, si de verdad se ha movido.
+  const startRef = useRef<Columns | null>(null)
 
   const sections = useMemo(() => sortedSections(state), [state])
   const base = useMemo(() => {
@@ -72,7 +71,10 @@ export function useDayBoard(day: IsoDate, today: IsoDate, drops: DayDrops) {
   const onDragStart = ({ active: dragged }: DragStartEvent) => {
     const type = typeOf(dragged.data.current)
     setActive({ id: String(dragged.id), type })
-    if (type === 'task') applyPreview(base)
+    if (type === 'task') {
+      startRef.current = base
+      applyPreview(base)
+    }
     buzz()
   }
 
@@ -113,8 +115,11 @@ export function useDayBoard(day: IsoDate, today: IsoDate, drops: DayDrops) {
       if (from >= 0 && to >= 0 && from !== to) next = { ...next, [column]: arrayMove(ids, from, to) }
     }
 
+    // Donde estaba: nada que guardar ni que sincronizar.
+    if (!hasMoved(startRef.current ?? base, next, taskId)) return
     dispatch({
       type: 'board/commit',
+      moved: taskId,
       columns: Object.entries(next)
         .filter(([key]) => key !== OVERDUE)
         .map(([key, ids]) => ({ date: day, sectionId: key === ROOT ? null : key, ids })),

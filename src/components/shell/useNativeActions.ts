@@ -22,6 +22,10 @@ interface NativeActionHandlers {
   onRoutines: () => void
   /** Widget de la Bandeja: tocarlo fuera de una tarea. */
   onBacklog: () => void
+  /** Una nota nueva (acceso rápido, Siri, widget de Notas) o, con id, la que se ha tocado en el widget. */
+  onNote: (noteId: string | null) => void
+  /** Widget de Notas: tocarlo fuera de una nota. */
+  onNotes: () => void
 }
 
 /** Acciones que llegan de fuera de la web en la app de iPhone. */
@@ -49,6 +53,8 @@ export function useNativeActions(handlers: NativeActionHandlers) {
           if (action?.type === 'inbox') current.current.onInbox()
           if (action?.type === 'routines') current.current.onRoutines()
           if (action?.type === 'backlog') current.current.onBacklog()
+          if (action?.type === 'note') current.current.onNote(action.noteId ?? null)
+          if (action?.type === 'notes') current.current.onNotes()
           if (action?.type === 'widget') window.dispatchEvent(new Event(WIDGET_EVENT))
         }),
       )

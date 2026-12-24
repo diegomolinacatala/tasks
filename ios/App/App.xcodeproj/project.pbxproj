@@ -38,6 +38,7 @@
 		7A5C00000000000000000112 /* MoveOverdueWidgetIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5C00000000000000000014 /* MoveOverdueWidgetIntent.swift */; };
 		7A5C00000000000000000113 /* MoveOverdueWidgetIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5C00000000000000000014 /* MoveOverdueWidgetIntent.swift */; };
 		7A5C00000000000000000114 /* OverdueMover.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5C00000000000000000015 /* OverdueMover.swift */; };
+		7A5C00000000000000000C02 /* NotesWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5C00000000000000000C01 /* NotesWidget.swift */; };
 		7A5C00000000000000000115 /* WidgetText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5C00000000000000000016 /* WidgetText.swift */; };
 		7A5C00000000000000000116 /* WidgetText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5C00000000000000000016 /* WidgetText.swift */; };
 		7A5C00000000000000000117 /* InboxWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A5C00000000000000000017 /* InboxWidget.swift */; };
@@ -114,6 +115,7 @@
 		7A5C00000000000000000701 /* NotificationResponder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationResponder.swift; sourceTree = "<group>"; };
 		7A5C00000000000000000014 /* MoveOverdueWidgetIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MoveOverdueWidgetIntent.swift; sourceTree = "<group>"; };
 		7A5C00000000000000000015 /* OverdueMover.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OverdueMover.swift; sourceTree = "<group>"; };
+		7A5C00000000000000000C01 /* NotesWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesWidget.swift; sourceTree = "<group>"; };
 		7A5C00000000000000000016 /* WidgetText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetText.swift; sourceTree = "<group>"; };
 		7A5C00000000000000000017 /* InboxWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InboxWidget.swift; sourceTree = "<group>"; };
 		7A5C00000000000000000B01 /* DictateWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DictateWidget.swift; sourceTree = "<group>"; };
@@ -213,6 +215,7 @@
 				7A5C00000000000000000016 /* WidgetText.swift */,
 				7A5C0000000000000000000B /* ToggleTaskIntent.swift */,
 				7A5C00000000000000000014 /* MoveOverdueWidgetIntent.swift */,
+				7A5C00000000000000000C01 /* NotesWidget.swift */,
 				7A5C00000000000000000015 /* OverdueMover.swift */,
 				7A5C00000000000000000008 /* WidgetStore.swift */,
 				7A5C00000000000000000018 /* CalendarReader.swift */,
@@ -375,6 +378,7 @@
 				7A5C0000000000000000010B /* ToggleTaskIntent.swift in Sources */,
 				7A5C00000000000000000113 /* MoveOverdueWidgetIntent.swift in Sources */,
 				7A5C00000000000000000114 /* OverdueMover.swift in Sources */,
+				7A5C00000000000000000C02 /* NotesWidget.swift in Sources */,
 				7A5C00000000000000000108 /* WidgetStore.swift in Sources */,
 				7A5C00000000000000000116 /* WidgetText.swift in Sources */,
 				7A5C00000000000000000117 /* InboxWidget.swift in Sources */,
@@ -569,7 +573,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.9;
+				MARKETING_VERSION = 2.0;
 				OTHER_SWIFT_FLAGS = "$(inherited) \"-D\" \"COCOAPODS\" \"-DDEBUG\"";
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.diegomolinacatala.tasks;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -592,7 +596,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.9;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.diegomolinacatala.tasks;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
@@ -615,7 +619,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.diegomolinacatala.tasks.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -639,7 +643,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				MARKETING_VERSION = 1.9;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = io.github.diegomolinacatala.tasks.widget;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

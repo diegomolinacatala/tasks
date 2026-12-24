@@ -1,11 +1,13 @@
 import { backlogTasks } from '../state/selectors'
-import type { AppState, IsoDate, IsoTime, Routine, Task } from '../types'
+import type { AppState, IsoDate, IsoTime, Note, Routine, Task } from '../types'
 import type { CalendarEvent, WidgetEvent } from './calendar'
 import { widgetEvents } from './calendar'
 import type { RoutineChange, WidgetChange } from './nativeEvents'
 import { addDays, fromIso, isoOfInstant } from './date'
 import type { Language } from './i18n'
 import { language } from './i18n'
+import { notesIn } from './notes/list'
+import { summaryOf } from './notes/text'
 import { byOrder, compareText } from './order'
 import { hasPeriod, shownDay } from './period'
 import { byRoutineOrder, dayShift, routineDay } from './routines'
@@ -20,6 +22,8 @@ export const WIDGET_DAYS = 7
 export const WIDGET_MAX_TASKS = 200
 /** Lo de la Bandeja: el widget grande enseña ocho; con esto sobra para lo que se tache desde él. */
 export const WIDGET_MAX_INBOX = 40
+/** Las notas de su widget: el grande enseña seis. */
+export const WIDGET_MAX_NOTES = 8
 const WIDGET_VERSION = 1
 
 export interface WidgetTask {
@@ -61,6 +65,15 @@ export interface WidgetInboxTask {
   importance: number
 }
 
+/** Una nota para su widget: la primera línea, la que sigue y cuándo se tocó. */
+export interface WidgetNote {
+  id: string
+  title: string
+  snippet: string
+  at: number
+  pinned: boolean
+}
+
 export interface WidgetSnapshot {
   version: typeof WIDGET_VERSION
   tasks: WidgetTask[]
@@ -68,6 +81,8 @@ export interface WidgetSnapshot {
   routines: WidgetRoutine[]
   /** Falta en las fotos de antes del widget de la Bandeja: sin ella, el widget pide abrir la app. */
   inbox: WidgetInboxTask[]
+  /** Las primeras de la lista (las fijadas, arriba). Falta en las fotos de antes de las notas. */
+  notes: WidgetNote[]
   /** Idioma de la app (ya resuelto): el de los textos de los widgets. Sin él, el del iPhone. */
   language: Language
   /**
@@ -96,6 +111,15 @@ function widgetRoutines(routines: readonly Routine[], today: IsoDate): WidgetRou
   return [...routines]
     .sort(byRoutineOrder)
     .map(({ id, title, emoji, time, days, done }) => ({ id, title, emoji, time, days, done: done.filter((day) => day >= since) }))
+}
+
+/** Como la lista de Notas: las fijadas primero y, después, las últimas escritas. */
+function widgetNotes(notes: readonly Note[]): WidgetNote[] {
+  const live = notesIn(notes, null)
+  return [...live.filter((note) => note.pinned), ...live.filter((note) => !note.pinned)].slice(0, WIDGET_MAX_NOTES).map((note) => {
+    const { title, snippet } = summaryOf(note)
+    return { id: note.id, title, snippet, at: note.updatedAt, pinned: note.pinned }
+  })
 }
 
 type Dated = Task & { date: IsoDate }
@@ -147,6 +171,7 @@ export function widgetSnapshot(state: AppState, now: number, events: readonly Ca
     tasks,
     routines: widgetRoutines(state.routines, routineDay(now, dayStart)),
     inbox,
+    notes: widgetNotes(state.notes),
     language: language(),
     dayShift: dayShift(dayStart),
     ...(calendar.enabled ? { calendar: { hidden: calendar.hidden, ...(done.length ? { done } : {}) }, ...(week ? { events: week } : {}) } : {}),

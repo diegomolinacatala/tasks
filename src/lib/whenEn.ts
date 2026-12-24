@@ -1,5 +1,6 @@
 import type { IsoTime } from '../types'
-import { formatTime } from './date'
+import type { SaidHour } from './parseCore'
+import { saidHour } from './parseCore'
 
 /**
  * Piezas del analizador en inglés (`parseEn.ts`) para horas, plazos y días, sobre texto ya
@@ -60,27 +61,40 @@ export const TIME_SOURCE_EN =
   '((?:at|around|by|before|about) |@ ?)?(\\d{1,2})(?:(:|\\.)(\\d{2}))? ?(am|pm|a\\.m\\.?|p\\.m\\.?)?( ?o[\'’]?clock)?' +
   '(?: in the (morning|afternoon|evening)| at (night))?'
 
+/** Lo que se mide o se vende partido. */
+const MEASURE =
+  'lbs?|pounds?|oz|ounces?|kgs?|kilos?|g|grams?|ml|l|liters?|litres?|gallons?|quarts?|pints?|cups?|tbsps?|tablespoons?|tsps?|teaspoons?|dozen' +
+  '|hours?|hrs?|h|miles?|mi|km|inch(?:es)?|yards?|feet|foot|ft|meters?|metres?|m|marathon|pills?|tablets?|price|off|day off'
+/** Si le siguen estas, no es eso lo que se parte: "eat 1/2 with Ana" es una fecha. */
+const LINK_WORD = 'with|for|from|about|after|before|until|till|the|and|then|that|when|while|during|remind|tomorrow|this|next|near'
+const FRACTION = '(?:1/[234]|2/3|3/4)'
+/** Delante de una fecha con barra: "1/2 cup", "2/3 of the book" y "buy 1/2 watermelon" son fracciones. */
+export const NOT_FRACTION_EN =
+  `(?!\\d{1,2}/\\d{1,2} ?(?:of (?:an? )?)?(?:${MEASURE})(?![a-z]))(?!${FRACTION} of(?! \\d)(?![a-z]))` +
+  `(?!(?<=(?<![a-z])(?:buy|get|grab|bring|order|pick up|take|eat|drink|cook|make|use|cut|add|pour|run|read) )${FRACTION} (?!(?:${LINK_WORD})(?![a-z]))[a-z]{3})`
+
 /**
- * Cantidad de tiempo. Grupos: número ("2", "1.5", "an", "half an"), unidad, "and a half|quarter",
+ * Cantidad de tiempo. Grupos: número ("2", "1.5", "an", "half an"), unidad, lo que se añade ("and a half"; tras unas
+ * horas, "and 30 minutes", "1h 30m" o "1h30"),
  * "quarter of an hour", "3 quarters of an hour", "an hour and a half" sin número.
  */
 export const AMOUNT_SOURCE_EN =
   '(\\d{1,3}(?:\\.\\d)?|half an?(?= )|an?(?= )) ?(minutes|minute|mins|min|hours|hour|hrs|hr|h|days|day|weeks|week)' +
-  '(?: and (a half|a quarter))?|(?:a |1 )?(quarter) (?:of an )?hour|(3) quarters of an hour'
+  '(?:(?: and)? ?((?<= and )a (?:half|quarter)|(?<=(?:\\d|an) ?(?:hours?|hrs?|h)(?: and)? ?)\\d{1,2} ?(?:minutes|minute|mins|min|m)|(?<=\\dh)\\d{2}))?|(?:a |1 )?(quarter) (?:of an )?hour|(3) quarters of an hour'
 
 type Groups = readonly (string | undefined)[]
 
-const isPm = (meridiem: string | undefined) => meridiem?.startsWith('p') ?? false
-const isAm = (meridiem: string | undefined) => meridiem?.startsWith('a') ?? false
+/** Hasta qué hora "at night" es ya la madrugada del día siguiente: "friday night at 1". */
+const LAST_NIGHT_HOUR = 4
 
 /**
  * Convierte una hora con matices (`5pm`, `at 5`, `7 in the morning`) a 24 h. `hint`: franja dicha
  * aparte ("tonight at 9").
  */
-export function resolveHourEn(groups: Groups, hint?: string): IsoTime | null {
+export function resolveHourEn(groups: Groups, hint?: string): SaidHour | null {
   const [prefix, rawHour = '', separator, rawMinutes, meridiem, oclock, part, night] = groups
-  let hours = Number(rawHour)
-  const minutes = rawMinutes ? Number(rawMinutes) : 0
+  const hour = Number(rawHour)
+  const minutes = Number(rawMinutes ?? 0)
   const dayPart = part ?? night
   const qualified = Boolean(meridiem || dayPart)
 
@@ -88,17 +102,22 @@ export function resolveHourEn(groups: Groups, hint?: string): IsoTime | null {
   if (!prefix && !rawMinutes && !qualified && !oclock) return null
   // "5.30" es una hora detrás de "at"; suelto puede ser un precio.
   if (separator === '.' && !prefix) return null
-  if (hours > 23 || minutes > 59) return null
-  if (meridiem && (hours < 1 || hours > 12)) return null
+  if (hour > 23 || minutes > 59) return null
+  if (meridiem && (hour < 1 || hour > 12)) return null
 
-  const slot = dayPart ?? (meridiem ? undefined : hint)
-  if ((isPm(meridiem) || slot === 'afternoon' || slot === 'evening' || slot === 'night' || slot === 'tonight') && hours < 12) hours += 12
-  if ((isAm(meridiem) || slot === 'morning') && hours === 12) hours = 0
-  if ((slot === 'night' || slot === 'tonight') && hours === 12) hours = 0
   // "at 5" o "at 3:30" sin más casi siempre es por la tarde, como "a las 5".
-  if (prefix && !qualified && !hint && hours >= 1 && hours <= 7) hours += 12
+  const isAfternoon = Boolean(prefix) && !qualified && !hint && hour >= 1 && hour <= 7
+  const said = isAfternoon ? hour + 12 : hourOfPart(hour, dayPart ?? meridiem?.[0] ?? hint)
+  const loose = !qualified && !hint && said === hour && hour >= 1 && hour <= 12 && !rawHour.startsWith('0')
+  return saidHour(said * 60 + minutes, loose)
+}
 
-  return hours >= 0 && hours <= 23 ? formatTime(hours, minutes) : null
+/** La hora dicha en esa franja (o con am/pm, por su inicial); de 24 en adelante, de la madrugada siguiente. */
+function hourOfPart(hour: number, part: string | undefined): number {
+  const isNight = part === 'night' || part === 'tonight'
+  if (isNight && (hour === 12 || hour <= LAST_NIGHT_HOUR)) return (hour % 12) + 24
+  if ((isNight || part === 'p' || part === 'afternoon' || part === 'evening') && hour < 12) return hour + 12
+  return (part === 'a' || part === 'morning') && hour === 12 ? 0 : hour
 }
 
 function amountInMinutes(rawAmount: string, unit: string): number | null {
@@ -111,6 +130,12 @@ function amountInMinutes(rawAmount: string, unit: string): number | null {
   return unit.startsWith('m') ? amount : amount * 60
 }
 
+/** Lo que se dice detrás de las horas: "and a half", "and a quarter", "and 30 minutes". */
+function extraMinutes(extra: string): number {
+  if (extra === 'a half') return 30
+  return extra === 'a quarter' ? 15 : Number.parseInt(extra, 10)
+}
+
 /** Minutos de una cantidad reconocida con `AMOUNT_SOURCE_EN`. */
 export function amountOfEn(groups: Groups): number | null {
   const [amount = '', unit = '', extra, quarter, threeQuarters] = groups
@@ -119,5 +144,5 @@ export function amountOfEn(groups: Groups): number | null {
   const base = amountInMinutes(amount, unit)
   if (base === null || !extra) return base
   // "an hour and a half" sí; "five minutes and a half", no.
-  return unit.startsWith('h') ? base + (extra === 'a half' ? 30 : 15) : null
+  return unit.startsWith('h') ? base + extraMinutes(extra) : null
 }

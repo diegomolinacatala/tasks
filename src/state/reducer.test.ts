@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import { toInstant } from '../lib/date'
 import { inScope, placementsOf } from '../lib/order'
-import type { AppState, Task } from '../types'
+import type { AppState, Place, SharedBasket, ShoppingItem, Task } from '../types'
 import type { Action } from './actions'
 import { emptyState, reducer } from './reducer'
+import { tasksOn } from './selectors'
 
 const TODAY = '2026-09-11'
 
@@ -67,6 +68,19 @@ describe('task/toggle', () => {
     const undone = reducer(done, { type: 'task/toggle', id })
     expect(undone.tasks[0]!.done).toBe(false)
     expect(undone.tasks[0]!.completedAt).toBeNull()
+  })
+})
+
+describe('task/reopen', () => {
+  test('deshace un tachado; si ya estaba pendiente, no cambia nada', () => {
+    const state = withTasks('uno')
+    const id = state.tasks[0]!.id
+    const done = reducer(state, { type: 'task/toggle', id })
+    const reopened = reducer(done, { type: 'task/reopen', id })
+    expect(reopened.tasks[0]).toMatchObject({ done: false, completedAt: null })
+    // El "Deshacer" de un aviso viejo: entre medias ya se había destachado en otro sitio.
+    expect(reducer(reopened, { type: 'task/reopen', id })).toBe(reopened)
+    expect(reducer(done, { type: 'task/reopen', id: 'nadie' })).toBe(done)
   })
 })
 
@@ -137,6 +151,92 @@ describe('board/commit entre bloques', () => {
   })
 })
 
+describe('board/commit con plazos traídos hasta hoy', () => {
+  const TOMORROW = '2026-09-12'
+  // Dos plazos ya empezados, lo de hoy y, hecho hoy, otro plazo y otra tarea.
+  const board = (): AppState =>
+    run(
+      emptyState(),
+      { type: 'task/add', id: 'p1', title: 'p1', date: '2026-09-07', until: '2026-09-13', sectionId: null },
+      { type: 'task/add', id: 'p2', title: 'p2', date: '2026-09-09', until: '2026-09-18', sectionId: null },
+      { type: 'task/add', id: 'a', title: 'a', date: TODAY, sectionId: null },
+      { type: 'task/add', id: 'b', title: 'b', date: TODAY, sectionId: null },
+    )
+  const shown = (state: AppState) => tasksOn(state, TODAY, TODAY).map((task) => task.id)
+  const drop = (state: AppState, moved: string, ids: string[]) =>
+    reducer(state, { type: 'board/commit', moved, columns: [{ date: TODAY, sectionId: null, ids }] })
+  /** Todo lo que se puede hacer con un arrastre: cada tarea, en cada puesto. */
+  const everyDrop = (ids: string[]) =>
+    ids.flatMap((moved) => {
+      const rest = ids.filter((id) => id !== moved)
+      return ids
+        .map((_, index) => ({ moved, ids: [...rest.slice(0, index), moved, ...rest.slice(index)] }))
+        .filter((option) => option.ids.join() !== ids.join())
+    })
+  /** Los días de cada tarea, con la movida ya en hoy. */
+  const days = (state: AppState, moved?: string) =>
+    Object.fromEntries(state.tasks.map((task) => [task.id, [task.id === moved ? TODAY : task.date, task.until]]))
+
+  test('se ven como se dejaron y solo cambia de día la que se ha movido, también al repetirlo', () => {
+    const start = board()
+    expect(shown(start)).toEqual(['p1', 'p2', 'a', 'b'])
+    for (const first of everyDrop(shown(start))) {
+      const once = drop(start, first.moved, first.ids)
+      expect(shown(once)).toEqual(first.ids)
+      expect(days(once)).toEqual(days(start, first.moved))
+      for (const second of everyDrop(first.ids)) {
+        const twice = drop(once, second.moved, second.ids)
+        expect(shown(twice)).toEqual(second.ids)
+        expect(days(twice)).toEqual(days(once, second.moved))
+      }
+    }
+  })
+
+  test('la movida conserva el final de su plazo', () => {
+    const next = drop(board(), 'p1', ['p2', 'p1', 'a', 'b'])
+    expect(next.tasks.find((task) => task.id === 'p1')).toMatchObject({ date: TODAY, until: '2026-09-13' })
+  })
+
+  test('lo hecho también se queda como se deja', () => {
+    // Hechas hoy: su día sale de cuándo se tacharon.
+    const at = toInstant(TODAY, '09:00')
+    const start: AppState = { ...board(), tasks: board().tasks.map((task) => (task.id === 'p2' || task.id === 'b' ? { ...task, done: true, completedAt: at } : task)) }
+    expect(shown(start)).toEqual(['p1', 'a', 'p2', 'b'])
+    expect(shown(drop(start, 'b', ['p1', 'a', 'b', 'p2']))).toEqual(['p1', 'a', 'b', 'p2'])
+    expect(shown(drop(start, 'a', ['a', 'p1', 'p2', 'b']))).toEqual(['a', 'p1', 'p2', 'b'])
+  })
+
+  test('lo dejado entre dos plazos sigue ahí al añadir, mover o traer otras', () => {
+    const start = run(board(), { type: 'task/add', id: 'vieja', title: 'vieja', date: '2026-09-09', sectionId: null })
+    const placed = drop(start, 'b', ['p1', 'b', 'p2', 'a'])
+    const without = (state: AppState, ...others: string[]) => shown(state).filter((id) => !others.includes(id))
+
+    expect(shown(run(placed, { type: 'task/add', id: 'n', title: 'n', date: TODAY, sectionId: null }))).toEqual(['p1', 'b', 'p2', 'a', 'n'])
+    expect(shown(run(placed, { type: 'task/move', id: 'a', date: TOMORROW, sectionId: null }))).toEqual(['p1', 'b', 'p2'])
+    // Lo atrasado del día en que empezó p2 pasa a hoy: ni p2 ni b se mueven de su sitio.
+    const brought = run(placed, { type: 'tasks/reschedule', ids: ['vieja'], date: TODAY })
+    expect(without(brought, 'vieja')).toEqual(['p1', 'b', 'p2', 'a'])
+    // Mañana los plazos siguen en el orden en que se dejaron, y lo que se lleva allí no se cuela entre ellos.
+    const moved = run(placed, { type: 'task/move', id: 'b', date: TOMORROW, sectionId: null })
+    expect(tasksOn(moved, TOMORROW, TOMORROW).map((task) => task.id)).toEqual(['p1', 'p2', 'b'])
+  })
+
+  test('deshacer un cambio de día la devuelve entre los dos plazos', () => {
+    const placed = drop(board(), 'b', ['p1', 'b', 'p2', 'a'])
+    const before = placementsOf(placed.tasks, ['b'])
+    const moved = run(placed, { type: 'task/move', id: 'b', date: TOMORROW, sectionId: null })
+    expect(shown(moved)).toEqual(['p1', 'p2', 'a'])
+    expect(shown(run(moved, { type: 'tasks/place', placements: before }))).toEqual(['p1', 'b', 'p2', 'a'])
+  })
+
+  test('la que no se ha movido conserva su sección aunque ya no exista', () => {
+    const lost: AppState = { ...board(), tasks: board().tasks.map((task) => (task.id === 'a' ? { ...task, sectionId: 'borrada' } : task)) }
+    const next = drop(lost, 'b', ['p1', 'p2', 'b', 'a'])
+    expect(next.tasks.find((task) => task.id === 'a')).toMatchObject({ sectionId: 'borrada', date: TODAY })
+    expect(shown(next)).toEqual(['p1', 'p2', 'b', 'a'])
+  })
+})
+
 describe('block/toggle', () => {
   test('pliega y despliega cada bloque por separado', () => {
     const plegado = reducer(emptyState(), { type: 'block/toggle', block: 'backlog' })
@@ -169,6 +269,34 @@ describe('secciones', () => {
     const state = run(emptyState(), { type: 'section/add', name: 'Casa' })
     const id = state.sections[0]!.id
     expect(reducer(state, { type: 'section/toggle', id }).sections[0]!.collapsed).toBe(true)
+  })
+})
+
+describe('state/restore', () => {
+  const link = { room: 'a'.repeat(32), key: 'clave', member: 'yo', token: 'secreto', owner: true }
+  const basket = (id: string, placeId: string | null): SharedBasket => ({ id, name: id, items: [], history: [], placeId, order: 0, link })
+  const shop: Place = { id: 'tienda', name: 'Mercadona', aliases: [], location: null, radius: 100 }
+  const saved: AppState = { ...withTasks('uno'), places: [shop], baskets: [basket('piso', 'tienda'), basket('familia', null)] }
+
+  test('vuelve lo que había, menos las cestas compartidas, que han seguido vivas', () => {
+    const milk: ShoppingItem = { id: 'leche', name: 'Leche', qty: null, done: false, order: 0, createdAt: 0, doneAt: null }
+    const cleared = reducer(saved, { type: 'state/clear' })
+    // Mientras tanto alguien ha apuntado leche en una y de la otra te han echado.
+    const later: AppState = { ...cleared, baskets: cleared.baskets.filter((item) => item.id === 'piso').map((item) => ({ ...item, items: [milk] })) }
+    const back = reducer(later, { type: 'state/restore', state: saved, replaced: null })
+    expect(titles(back)).toEqual(['uno'])
+    expect(back.baskets).toEqual([{ ...basket('piso', 'tienda'), items: [milk] }])
+  })
+
+  test('la tienda de una cesta vuelve con su lugar; la elegida después se queda si el lugar existe', () => {
+    const withTwo: AppState = { ...saved, places: [shop, { ...shop, id: 'otra', name: 'Lidl' }] }
+    const restored = (placeId: string | null, state: AppState) =>
+      reducer({ ...emptyState(), baskets: [basket('piso', placeId)] }, { type: 'state/restore', state, replaced: null }).baskets[0]!.placeId
+    expect(restored(null, withTwo)).toBe('tienda')
+    expect(restored('otra', withTwo)).toBe('otra')
+    // La de un lugar creado entre medias se va con él: vuelve la de antes.
+    expect(restored('nuevo', withTwo)).toBe('tienda')
+    expect(restored(null, { ...saved, places: [] })).toBeNull()
   })
 })
 
@@ -544,6 +672,15 @@ describe('recordatorios', () => {
       { type: 'task/snooze', id, at: 900, now: 500 },
     )
     expect(next.tasks[0]!.reminders.map((r) => (r.kind === 'at' ? r.at : null))).toEqual([900])
+  })
+
+  test('posponer con id propio se deshace quitando ese aviso: lo que haya cambiado entre medias se queda', () => {
+    const state = withTasks('uno')
+    const id = state.tasks[0]!.id
+    const next = run(state, { type: 'task/snooze', id, at: 900, now: 500, reminderId: 'luego' })
+    expect(next.tasks[0]!.reminders).toEqual([{ id: 'luego', kind: 'at', at: 900 }])
+    const undone = run(next, { type: 'task/rename', id, title: 'otro' }, { type: 'reminder/remove', taskId: id, reminderId: 'luego' })
+    expect(undone.tasks[0]).toMatchObject({ title: 'otro', reminders: [] })
   })
 
   test('mandar a sin fecha conserva los recordatorios', () => {

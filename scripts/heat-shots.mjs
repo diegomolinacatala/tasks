@@ -119,6 +119,15 @@ try {
   await closeSheet()
 
   await tab(2)
+  await waitFor(`document.querySelector('.note-row__open')`)
+  await shot('notes')
+  await clickFirst('.note-row__open')
+  await waitFor(`document.querySelector('.note-page .note-line')`)
+  await shot('note')
+  await clickFirst('.note-page__back')
+  await sleep(600)
+
+  await tab(3)
   await waitFor(`document.querySelector('.place-card')`)
   await shot('places')
   await clickFirst('.place-card')
@@ -126,7 +135,7 @@ try {
   await shot('place')
   await closeSheet()
 
-  await tab(3)
+  await tab(4)
   await waitFor(`document.querySelector('.settings-row')`)
   await shot('settings')
 } finally {

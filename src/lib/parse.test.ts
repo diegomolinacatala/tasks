@@ -65,6 +65,32 @@ describe('días', () => {
   test('descarta fechas imposibles', () => {
     expect(parse('algo 31/2').date).toBeNull()
   })
+
+  test.each([
+    'comprar 1/2 kg de carne',
+    'comprar 1/2 docena de huevos',
+    'pan, 1/4 de kilo de jamón y leche',
+    'añadir 3/4 de taza de harina',
+    'pedir 2 1/2 litros de leche',
+    'comprar 1/2 melón',
+    'correr 1/2 maratón',
+    'leer 1/3 del libro',
+    'farmacia abierta 24/7',
+  ])('una fracción o «24/7» no son una fecha: «%s»', (input) => {
+    expect(parse(input)).toEqual(literal(input))
+  })
+
+  test.each([
+    ['cena 1/2 con Ana', 'cena con Ana', '2027-02-01'],
+    ['cenar 1/2 con Ana', 'cenar con Ana', '2027-02-01'],
+    ['comprar entradas 3/4', 'comprar entradas', '2027-04-03'],
+    ['tomar 1/2 pastilla el 3/4', 'tomar 1/2 pastilla', '2027-04-03'],
+    ['boda el 24/7', 'boda', '2027-07-24'],
+    ['concierto 24/7 a las 21:00', 'concierto', '2027-07-24'],
+    ['boda 24/7/2027', 'boda', '2027-07-24'],
+  ])('y una fecha con la misma forma, sí: «%s»', (input, title, date) => {
+    expect(parse(input)).toMatchObject({ title, date })
+  })
 })
 
 describe('horas', () => {
@@ -84,11 +110,46 @@ describe('horas', () => {
     ['llamar a Juan a las 6 y media', '18:30'],
     ['llamar a Juan a las 8 y cuarto', '08:15'],
     ['llamar a Juan a las 9 menos cuarto', '08:45'],
+    ['llamar a Juan a las ocho y veinte', '08:20'],
+    ['llamar a Juan a las 5 y 10', '17:10'],
+    ['llamar a Juan a las 5 y 10 minutos', '17:10'],
+    ['llamar a Juan a las 8 y 20 de la tarde', '20:20'],
+    ['llamar a Juan a las nueve y treinta y cinco', '09:35'],
+    ['llamar a Juan a las 7 menos veinte', '18:40'],
+    ['llamar a Juan las 6 y cinco', '18:05'],
+    ['llamar a Juan a las 5 y pico', '17:00'],
+    ['llamar a Juan a las 5 en punto', '17:00'],
+    ['llamar a Juan a eso de las 5', '17:00'],
   ])('«%s» → %s', (input, time) => {
     const result = parse(input)
     expect(result.title).toBe('llamar a Juan')
     expect(result.time).toBe(time)
     expect(result.reminders).toEqual([{ kind: 'before', minutes: 0 }])
+  })
+
+  test('«y 10» detrás de la hora no son minutos si es otra cosa', () => {
+    const reminders = [{ kind: 'before', minutes: 10 }, { kind: 'at', at: toInstant('2026-09-12', '17:00') }]
+    expect(parse('médico mañana a las 19, avísame a las 5 y 10 minutos antes')).toMatchObject({ title: 'médico', time: '19:00', reminders })
+    expect(parse('médico mañana a las 19, avísame a las 5 y media hora antes').reminders).toEqual([{ kind: 'before', minutes: 30 }, reminders[1]])
+    expect(parse('comprar pan a las 5 y 10 manzanas')).toMatchObject({ title: 'comprar pan y 10 manzanas', time: '17:00' })
+    expect(parse('cena a las 9 y 20 euros de bote')).toMatchObject({ title: 'cena y 20 euros de bote', time: '09:00' })
+    expect(parse('yoga a las 9 y 30 minutos de cinta')).toMatchObject({ title: 'yoga y 30 minutos de cinta', time: '09:00' })
+    expect(parse('comprar 3 y media docenas de huevos')).toEqual(literal('comprar 3 y media docenas de huevos'))
+    // Fuera de una compra, sí: nadie dice «a las 7 y 10 clases» queriendo decir diez.
+    expect(parse('a las 7 y 10 clases de pilates')).toMatchObject({ title: 'clases de pilates', time: '19:10' })
+    expect(parse('salas 8 y 20')).toEqual(literal('salas 8 y 20'))
+  })
+
+  test('«las 4» solo es una hora si lo dice algo más', () => {
+    expect(parse('cenar en Las 4 a las 21')).toMatchObject({ title: 'cenar en Las 4', time: '21:00' })
+    expect(parse('ver las 5 mejores películas')).toEqual(literal('ver las 5 mejores películas'))
+    expect(parse('ver las 5 y 10 mejores películas')).toEqual(literal('ver las 5 y 10 mejores películas'))
+    expect(parse('reunión las 17:30')).toMatchObject({ title: 'reunión', time: '17:30' })
+  })
+
+  test('números en palabras hasta el treinta y uno', () => {
+    expect(parse('cena el veintiséis de diciembre')).toMatchObject({ title: 'cena', date: '2026-12-26' })
+    expect(parse('cena el treinta y uno de diciembre')).toMatchObject({ title: 'cena', date: '2026-12-31' })
   })
 
   test('una hora futura sin día es para hoy', () => {

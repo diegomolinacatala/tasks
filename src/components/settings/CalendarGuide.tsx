@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { isNative } from '../../lib/platform'
 import { haptic } from '../../lib/platform/feedback'
 import { useCopy } from '../../state/LanguageProvider'
+import { useCalendar } from '../calendar/CalendarProvider'
 import { IconCalendar, IconCheck, IconChevronRight } from '../ui/Icons'
 import { Sheet } from '../ui/Sheet'
 
@@ -127,7 +128,7 @@ export function CalendarGuide({ open, connected, onConnect, onClose }: CalendarG
   const copy = useCopy(COPY)
   const [provider, setProvider] = useState<Provider>('google')
   const steps: readonly Step[] = copy.steps[provider]
-  const openSettings = () => void import('../../lib/platform/native').then(({ TasksNative }) => TasksNative.openSettings())
+  const { openSettings } = useCalendar()
 
   // Sin conectar, los eventos no "salen solos" por mucho que se añada la cuenta: el pie lo ofrece primero.
   const footer = isNative ? (

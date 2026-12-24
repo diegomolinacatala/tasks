@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import type { AppState, Section, Task } from '../types'
+import type { AppState, Note, Section, Task } from '../types'
 import { emptyState } from '../state/reducer'
 import { addDays, toInstant } from './date'
 import type { Routine } from '../types'
 import { setLanguage } from './i18n'
-import { WIDGET_DAYS, WIDGET_MAX_INBOX, WIDGET_MAX_TASKS, routineSettles, widgetSnapshot, widgetToggles } from './widget'
+import { newLine } from './notes/model'
+import { WIDGET_DAYS, WIDGET_MAX_INBOX, WIDGET_MAX_NOTES, WIDGET_MAX_TASKS, routineSettles, widgetSnapshot, widgetToggles } from './widget'
 
 const TODAY = '2026-09-16'
 const NOW = toInstant(TODAY, '10:00')
@@ -42,9 +43,35 @@ describe('widgetSnapshot', () => {
       tasks: [{ id: 'hoy', title: 'Comprar pan', date: TODAY, time: '17:00', done: false, importance: 4 }],
       routines: [],
       inbox: [],
+      notes: [],
       language: 'es',
       dayShift: 0,
     })
+  })
+
+  test('las notas, como en su lista: las fijadas arriba y después las últimas, sin las eliminadas', () => {
+    const note = (id: string, updatedAt: number, extra: Partial<Note> = {}): Note => ({
+      id,
+      blocks: [
+        { ...newLine('title', id), id: `${id}-1`, pos: 'a' },
+        { ...newLine('body', `Texto de ${id}`), id: `${id}-2`, pos: 'b' },
+      ],
+      folderId: null,
+      pinned: false,
+      taskId: null,
+      createdAt: 0,
+      updatedAt,
+      deletedAt: null,
+      ...extra,
+    })
+    const notes = [note('vieja', 10), note('nueva', 30), note('fijada', 5, { pinned: true }), note('borrada', 40, { deletedAt: 50 })]
+    expect(widgetSnapshot({ ...emptyState(), notes }, NOW).notes).toEqual([
+      { id: 'fijada', title: 'fijada', snippet: 'Texto de fijada', at: 5, pinned: true },
+      { id: 'nueva', title: 'nueva', snippet: 'Texto de nueva', at: 30, pinned: false },
+      { id: 'vieja', title: 'vieja', snippet: 'Texto de vieja', at: 10, pinned: false },
+    ])
+    const many = Array.from({ length: 30 }, (_, index) => note(`n${index}`, index))
+    expect(widgetSnapshot({ ...emptyState(), notes: many }, NOW).notes).toHaveLength(WIDGET_MAX_NOTES)
   })
 
   test('lo atrasado pendiente entra; lo atrasado hecho y lo sin fecha, no', () => {

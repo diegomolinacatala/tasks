@@ -26,6 +26,8 @@ public class TasksNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "inbox", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "ackInbox", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setAppearance", returnType: CAPPluginReturnPromise),
+        // La barra del teclado (`TasksViewController.swift`).
+        CAPPluginMethod(name: "setKeyboardBar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "mapSnapshot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "screenshot", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pickLocation", returnType: CAPPluginReturnPromise),

@@ -185,7 +185,8 @@ export function relativeLabel(iso: IsoDate, today: IsoDate = todayIso()): string
 /** `septiembre 2026` · `September 2026` */
 export const monthYear = (iso: IsoDate) => `${monthLong(iso)} ${iso.slice(0, 4)}`
 
-const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+/** `octubre` → `Octubre`: en español los días y los meses van en minúscula salvo al empezar. */
+export const capitalizeFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /**
  * Cabecera de un día, en dos partes (la segunda va atenuada): `Hoy` + `martes 29`, `Jueves` +
@@ -195,5 +196,5 @@ export function dayHeading(iso: IsoDate, today: IsoDate): { main: string; rest: 
   const near = nearLabel(iso, today)
   if (near) return { main: near, rest: `${dayNameLong(iso)} ${dayNumber(iso)}` }
   const rest = language() === 'en' ? `${monthLong(iso)} ${dayNumber(iso)}` : `${dayNumber(iso)} ${monthLong(iso)}`
-  return { main: capitalize(dayNameLong(iso)), rest }
+  return { main: capitalizeFirst(dayNameLong(iso)), rest }
 }

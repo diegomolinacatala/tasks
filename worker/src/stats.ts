@@ -47,7 +47,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/
  * nadie llena las tablas de nombres inventados.
  */
 const EVENT =
-  /^(?:(?:task|tasks|reminder|board|scope|section|sections|place|routine|shopping|block|settings|event|state)\/[a-zA-Z]{1,24}(?:\+[a-z]{1,16})?|(?:view|sheet)\/[a-z][a-z0-9:_-]{0,31}|(?:ui|add|inbox|widget)\/[a-z][a-z-]{0,23}|sessions|seconds)$/
+  /^(?:(?:task|tasks|reminder|board|scope|section|sections|place|routine|shopping|basket|note|folder|block|settings|event|state)\/[a-zA-Z]{1,24}(?:\+[a-z]{1,16})?|(?:view|sheet)\/[a-z][a-z0-9:_-]{0,31}|(?:ui|add|inbox|widget)\/[a-z][a-z-]{0,23}|sessions|seconds)$/
 /** Las distribuciones que manda la app (las del ping semanal, idioma, tema…, van aparte). */
 const METRICS = new Set(['boot', 'lat', 'sess', 'hour'])
 const BUCKET = /^[a-z0-9._+-]{1,16}$/

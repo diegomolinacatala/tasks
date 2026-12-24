@@ -17,6 +17,7 @@ import type { IsoDate, Place, TaskDraft } from '../../types'
 import { IconArrowUp, IconBell, IconCheck, IconClose, IconHere, IconLeave, IconMic, IconPin, IconPlace, IconPlus, IconRepeat, IconSliders, IconTextSize } from '../ui/Icons'
 import { useToast } from '../ui/Toast'
 import { VoiceBar } from './VoiceBar'
+import { typedDraft } from './typedDraft'
 import { usePullUp } from './usePullUp'
 import { useVoice } from './useVoice'
 import './composer.css'
@@ -249,6 +250,16 @@ export function Composer({ targets, today, onSubmit, onRoutine, onVoice, onCompo
     setChosen(undefined)
   }, [fallback])
 
+  // Soltar el teclado no cambia lo elegido mientras haya algo escrito: las píldoras siguen a la vista. Sin nada
+  // escrito, la barra vuelve a su destino de siempre. Dictar, o leer antes la ficha del permiso, no es soltarla:
+  // lo que se diga cae donde se había elegido. (Al cerrar esa ficha el foco vuelve al campo antes que `active`.)
+  const idle = !active && !dictating && !voice.asking && !ready && details === null
+  useEffect(() => {
+    if (!idle || (input.current && document.activeElement === input.current)) return
+    setChosen(undefined)
+    onReset?.()
+  }, [idle]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const reset = () => {
     setValue('')
     setLiteral(false)
@@ -304,16 +315,10 @@ export function Composer({ targets, today, onSubmit, onRoutine, onVoice, onCompo
     // Se vuelve a analizar con la hora de ahora: "en 30 min" o "a las 9" cuentan desde que se
     // añade la tarea, no desde la última tecla. Lo que no dice día va al destino de la barra.
     const parsedNow = parseTask(value, Date.now(), places)
-    const { title, time, duration, reminders, newPlace } = parsedNow
-    const date = parsedNow.date ?? target
     // Cuánto entiende la barra: si había algo que entender y se aceptó (o se dejó tal cual).
     track('add/typed')
     if (parsedNow.label !== null) track(literal ? 'ui/pill-literal' : 'ui/pill')
-    onSubmit(
-      parsedNow.label !== null && !literal
-        ? { title, date, time, duration, reminders, ...(newPlace ? { newPlace } : {}), ...inSection(date) }
-        : literalDraft(target),
-    )
+    onSubmit(parsedNow.label !== null && !literal ? typedDraft(parsedNow, targetItem) : literalDraft(target))
     added()
   }
 
@@ -387,15 +392,8 @@ export function Composer({ targets, today, onSubmit, onRoutine, onVoice, onCompo
     submit()
   }
 
-  // Soltar el teclado no cambia lo elegido mientras haya algo escrito: las píldoras siguen a la vista.
-  // Sin nada escrito, la barra vuelve a su destino de siempre.
   const onBlur = (event: FocusEvent<HTMLFormElement>) => {
-    if (event.currentTarget.contains(event.relatedTarget)) return
-    setActive(false)
-    if (!ready && !details) {
-      setChosen(undefined)
-      onReset?.()
-    }
+    if (!event.currentTarget.contains(event.relatedTarget)) setActive(false)
   }
 
   // El foco que pasa de un sitio a otro dentro de la barra no es abrirla.
@@ -481,7 +479,7 @@ export function Composer({ targets, today, onSubmit, onRoutine, onVoice, onCompo
           ) : (
             !details &&
             voice.available && (
-              <button type="button" className="composer__mic" aria-label={copy.dictate} onClick={voice.start}>
+              <button type="button" className="composer__mic" aria-label={copy.dictate} onMouseDown={keepFocus} onClick={voice.start}>
                 <IconMic size={19} />
               </button>
             )

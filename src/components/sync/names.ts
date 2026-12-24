@@ -1,3 +1,4 @@
+import { MAX_BASKETS } from '../../lib/baskets'
 import { pick } from '../../lib/i18n'
 
 const NAME_KEY = 'tasks:member-name'
@@ -19,8 +20,14 @@ export function rememberMemberName(name: string): void {
   }
 }
 
+/** Ya no caben más cestas compartidas en este dispositivo. */
+export class BasketLimitError extends Error {}
+
 /** Qué decir cuando falla algo de vincular o compartir. */
 export function errorText(error: unknown): string {
+  if (error instanceof BasketLimitError) {
+    return pick({ es: `Ya tienes ${MAX_BASKETS} cestas compartidas. Sal de alguna antes.`, en: `You already have ${MAX_BASKETS} shared baskets. Leave one first.` })
+  }
   const status = typeof error === 'object' && error !== null && 'status' in error ? (error as { status: unknown }).status : null
   if (status === 403) return pick({ es: 'La invitación ha caducado o ya se usó. Pide otra.', en: 'The invitation has expired or was already used. Ask for a new one.' })
   if (status === 404) return pick({ es: 'Eso ya no existe.', en: 'That no longer exists.' })

@@ -25,6 +25,12 @@ enum CalendarExport {
         let fingerprint: String
     }
 
+    /**
+     * De una en una y en el orden en que llegan: dos a la vez leerían los mismos enlaces y crearían dos
+     * veces el evento de una tarea.
+     */
+    static let queue = DispatchQueue(label: "tasks.calendar-export", qos: .utility)
+
     private static let linksKey = "tasks.calendarExport"
     private static let ownCalendarKey = "tasks.ownCalendar"
 
@@ -141,7 +147,7 @@ extension TasksNativePlugin {
     /** Crea (o reutiliza) el calendario «Tasks» para las tareas. */
     @objc func createTasksCalendar(_ call: CAPPluginCall) {
         let title = call.getString("title") ?? "Tasks"
-        DispatchQueue.global(qos: .userInitiated).async {
+        CalendarExport.queue.async(qos: .userInitiated) {
             guard CalendarReader.canRead, let id = CalendarExport.ownCalendar(in: CalendarBridge.store, title: title) else {
                 call.reject("No se pudo crear el calendario.")
                 return
@@ -167,7 +173,7 @@ extension TasksNativePlugin {
                 end: Date(timeIntervalSince1970: end / 1000)
             )
         }
-        DispatchQueue.global(qos: .utility).async {
+        CalendarExport.queue.async {
             call.resolve(CalendarExport.sync(in: CalendarBridge.store, calendarId: calendarId, items: items))
         }
     }

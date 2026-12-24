@@ -46,8 +46,8 @@ export function readHerePhrase(match: RegExpExecArray, normalized?: NormalizedTe
   return { radius: radius !== null && Number.isFinite(radius) && radius > 0 ? radius : null, length: match[0].length + tail }
 }
 const GENERIC = `(?!${STOP})[a-z0-9]+(?: (?!${STOP})[a-z0-9]+){0,3}`
-/** Tras el lugar: "…Mercadona de comprar pan", "…universidad que tengo que…". "casa de Pepe" no. */
-const CONNECTOR = /^ (?:de que|que|de(?= [a-z]+(?:ar|er|ir)(?:me|te|se|lo|la|le)?(?![a-z0-9])))(?![a-z0-9])/
+/** Tras el lugar (o el momento) del aviso: "…Mercadona de comprar pan", "…a las 9 que tengo que…". "casa de Pepe" no. */
+export const CONNECTOR = /^ (?:de que|que|de(?= [a-z]+(?:ar|er|ir)(?:me|te|se|lo|la|le)?(?![a-z0-9])))(?![a-z0-9])/
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 

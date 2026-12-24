@@ -14,13 +14,13 @@ export const sortedSections = (state: AppState): Section[] =>
 
 /**
  * Lo de un día: lo suyo y lo que un plazo ha traído hasta él (`lib/period.ts`), que sale arriba de su
- * bloque, como lo que se pasa a hoy.
+ * bloque, como lo que se pasa a hoy, junto a lo que se haya dejado por encima (puesto negativo, `lib/order.ts`).
  */
 export function tasksOn(state: AppState, date: IsoDate, today: IsoDate): Task[] {
-  const carried = (task: Task) => (isCarried(task, today) ? 0 : 1)
+  const above = (task: Task) => (isCarried(task, today) || task.order < 0 ? 0 : 1)
   return state.tasks
     .filter((task) => shownDay(task, today) === date)
-    .sort((a, b) => Number(a.done) - Number(b.done) || carried(a) - carried(b) || byOrder(a, b))
+    .sort((a, b) => Number(a.done) - Number(b.done) || above(a) - above(b) || byOrder(a, b))
 }
 
 export const backlogTasks = (state: AppState): Task[] =>
@@ -48,12 +48,17 @@ export const overdueTasks = (state: AppState, today: IsoDate): Task[] =>
     .filter((task) => isOverdue(task, today))
     .sort((a, b) => compareText(lastDay(a) ?? '', lastDay(b) ?? '') || byOrder(a, b))
 
+/**
+ * El día por bloques: la raíz y cada sección. Lo de una sección que ya no existe (se borró en otro
+ * dispositivo mientras en este se le añadía algo) va en la raíz: nada del día se queda sin verse.
+ */
 export function groupsFor(state: AppState, date: IsoDate, today: IsoDate): Group[] {
   const inDay = tasksOn(state, date, today)
-  const pick = (sectionId: string | null) => inDay.filter((task) => task.sectionId === sectionId)
+  const sections = sortedSections(state)
+  const known = new Set(sections.map((section) => section.id))
   return [
-    { section: null, tasks: pick(null) },
-    ...sortedSections(state).map((section) => ({ section, tasks: pick(section.id) })),
+    { section: null, tasks: inDay.filter((task) => task.sectionId === null || !known.has(task.sectionId)) },
+    ...sections.map((section) => ({ section, tasks: inDay.filter((task) => task.sectionId === section.id) })),
   ]
 }
 

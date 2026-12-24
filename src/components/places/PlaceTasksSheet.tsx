@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
+import { basketsAt } from '../../lib/baskets'
 import { plural } from '../../lib/i18n'
-import { pendingCount } from '../../lib/shopping'
 import { useCopy } from '../../state/LanguageProvider'
 import { useAppState } from '../../state/StoreProvider'
 import { TaskRow } from '../task/TaskRow'
@@ -14,21 +14,21 @@ const COPY = {
     place: 'Lugar',
     pending: (count: number) => `${plural(count, 'pendiente', 'pendientes')} aquí`,
     empty: 'No quedan tareas en este lugar.',
-    basket: (count: number) => `Cesta · ${count}`,
+    basket: 'Cesta',
   },
   en: {
     place: 'Place',
     pending: (count: number) => `${plural(count, 'pending', 'pending')} here`,
     empty: 'No tasks left at this place.',
-    basket: (count: number) => `Basket · ${count}`,
+    basket: 'Basket',
   },
 } as const
 
 interface PlaceTasksSheetProps {
   placeId: string | null
   onOpenTask: (taskId: string) => void
-  /** La cesta avisa en este lugar: una fila la abre. */
-  onOpenBasket?: () => void
+  /** Las cestas que avisan en este lugar: una fila por cada una la abre (`null`, la propia). */
+  onOpenBasket: (basketId: string | null) => void
   onClose: () => void
 }
 
@@ -38,7 +38,7 @@ export function PlaceTasksSheet({ placeId, onOpenTask, onOpenBasket, onClose }: 
   const { toggle } = useTaskActions()
   const copy = useCopy(COPY)
   const [shown, setShown] = useState(placeId)
-  const basket = state.shopping.placeId === shown ? pendingCount(state.shopping.items) : 0
+  const baskets = basketsAt(state, shown).filter((basket) => basket.pending > 0)
 
   useEffect(() => {
     if (placeId) setShown(placeId)
@@ -53,20 +53,21 @@ export function PlaceTasksSheet({ placeId, onOpenTask, onOpenBasket, onClose }: 
 
   return (
     <Sheet screen="place-tasks" open={placeId !== null} onClose={onClose} title={place?.name ?? copy.place}>
-      {basket > 0 && onOpenBasket && (
+      {baskets.map((basket) => (
         <button
+          key={basket.id ?? 'own'}
           type="button"
           className="sheet__row"
           onClick={() => {
             onClose()
-            onOpenBasket()
+            onOpenBasket(basket.id)
           }}
         >
           <IconBasket size={18} />
-          <span className="sheet__fold-label">{copy.basket(basket)}</span>
+          <span className="sheet__fold-label">{`${basket.name ?? copy.basket} · ${basket.pending}`}</span>
           <IconChevronRight size={16} />
         </button>
-      )}
+      ))}
       {/* El nombre ya es el título del panel: aquí, cuántas quedan. */}
       {sorted.length > 0 && <p className="sheet__title">{copy.pending(sorted.filter((task) => !task.done).length)}</p>}
       <div className="place-tasks">
@@ -82,7 +83,7 @@ export function PlaceTasksSheet({ placeId, onOpenTask, onOpenBasket, onClose }: 
           />
         ))}
       </div>
-      {!sorted.length && !basket && <p className="sheet__note">{copy.empty}</p>}
+      {!sorted.length && !baskets.length && <p className="sheet__note">{copy.empty}</p>}
     </Sheet>
   )
 }

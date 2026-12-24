@@ -1,10 +1,13 @@
 // Fluidez en un móvil modesto: la versión de producción con la CPU frenada (6× por defecto, como un
 // iPhone de hace unos años) y mucho que pintar (230 tareas). Recorre la app con el dedo simulado y da,
-// por acción, la mediana de varias pasadas: tareas largas (> 50 ms), la respuesta más lenta a un toque
-// y el peor fotograma. Sirve para comparar antes y después de un cambio, no como cifra absoluta.
+// por acción, la mediana de varias pasadas: tareas largas (> 50 ms), la respuesta más lenta a un toque,
+// el peor fotograma y la CPU gastada (sin frenar). Sirve para comparar antes y después de un cambio, no
+// como cifra absoluta. Si el ordenador está haciendo otras cosas, fiarse solo de la CPU: las demás son
+// tiempo de reloj y dan saltos de segundos.
 //
 // Uso: npm run build, `npm run preview -- --port 4173` en otra terminal y
-//      node scripts/perf.mjs [ritmo=6] [pasadas=3]      (PORT=4174 para otro servidor)
+//      node scripts/perf.mjs [ritmo=6] [pasadas=3]
+//      (PORT=4174 para otro servidor; DEBUG_PORT=9360 para medir dos a la vez)
 import { launch, sleep } from './edge.mjs'
 import { isoFromToday, sampleState, writeStateExpression } from './sample-state.mjs'
 
@@ -80,12 +83,20 @@ const loop = (now) => { window.__perf.frames.push(now - last); last = now; reque
 requestAnimationFrame(loop)
 `
 
-const session = await launch({ port: 9350 })
+const session = await launch({ port: Number(process.env.DEBUG_PORT ?? 9350) })
 const { send, evaluate } = session
 const results = []
 
-const reset = () => evaluate(`window.__perf.long = []; window.__perf.events = []; window.__perf.frames = []; true`)
+/** Segundos de CPU del hilo de la página desde que se abrió. */
+const cpuTime = async () => (await send('Performance.getMetrics')).metrics.find((metric) => metric.name === 'TaskDuration').value
+
+let cpuBefore = 0
+const reset = async () => {
+  await evaluate(`window.__perf.long = []; window.__perf.events = []; window.__perf.frames = []; true`)
+  cpuBefore = await cpuTime()
+}
 const collect = async (label) => {
+  const cpu = await cpuTime()
   const perf = await evaluate(`window.__perf`)
   const frames = perf.frames.slice(1)
   results.push({
@@ -93,19 +104,28 @@ const collect = async (label) => {
     largas: perf.long.reduce((sum, ms) => sum + ms, 0),
     respuesta: Math.max(0, ...perf.events),
     'peor fotograma': Math.round(Math.max(0, ...frames)),
+    cpu: Math.round((cpu - cpuBefore) * 1000),
   })
 }
 
-const center = (selector, index = 0) =>
+/** El centro de un elemento que se pueda tocar ahora: el que hace `which`, o el que lleva ese texto. */
+const center = (selector, which = 0) =>
   evaluate(`(() => {
-    const all = [...document.querySelectorAll(${JSON.stringify(selector)})].filter((n) => n.getClientRects().length > 0)
-    const r = all[${index}]?.getBoundingClientRect()
-    return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null
+    const at = (n) => { const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } }
+    const free = (n) => { const p = at(n); const hit = document.elementFromPoint(p.x, p.y); return !!hit && (n.contains(hit) || hit.contains(n)) }
+    const all = [...document.querySelectorAll(${JSON.stringify(selector)})].filter(free)
+    const which = ${JSON.stringify(which)}
+    const found = typeof which === 'number' ? all[which] : all.find((n) => n.textContent.includes(which))
+    return found ? at(found) : null
   })()`)
 
-const tap = async (selector, index = 0) => {
-  const point = await center(selector, index)
-  if (!point) return console.log(`(no encuentro ${selector})`)
+const tap = async (selector, which = 0) => {
+  const point = await center(selector, which)
+  if (!point) return console.log(`(no encuentro ${selector} ${which})`)
+  await tapAt(point)
+}
+
+const tapAt = async (point) => {
   await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
   await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
 }
@@ -135,6 +155,7 @@ try {
   await send('Storage.clearDataForOrigin', { origin: ORIGIN, storageTypes: 'all' })
   await evaluate(writeStateExpression(heavyState()))
   await send('Page.addScriptToEvaluateOnNewDocument', { source: INSTRUMENT })
+  await send('Performance.enable', { timeDomain: 'threadTicks' })
   await send('Emulation.setCPUThrottlingRate', { rate: RATE })
 
   for (let run = 0; run < RUNS; run++) {
@@ -145,8 +166,8 @@ try {
       if (await evaluate(`!document.getElementById('boot') && !!document.querySelector('.app')`).catch(() => false)) break
     }
     await sleep(1500)
-    await step('tachar', () => tap('.task .row__check', 2))
-    await step('deslizar', async () => drag(await center('.task .swipe__surface', 3), 120, 0))
+    await step('tachar', () => tap('.swipe .row__check, .tl__check'))
+    await step('deslizar', async () => drag(await center('.swipe__surface', 1), 120, 0))
     await step('desplegar mes', () => tap('.agenda__month'), 1200)
     await step('recoger mes', () => tap('.agenda__month'), 1200)
     await step('semana siguiente', async () => {
@@ -156,9 +177,10 @@ try {
     await step('volver a hoy', () => tap('.agenda__today'), 1200)
     await step('scroll', () => drag({ x: 200, y: 600 }, 0, -420, 14), 1200)
     await step('abrir tarea', () => tap('.tl-row .tl__body', 1))
-    await step('cerrar tarea', () => tap('.sheet__scrim'))
-    await step('pestaña Bandeja', () => tap('.tabs__tab', 0))
-    await step('pestaña Agenda', () => tap('.tabs__tab', 1))
+    // Por encima del panel, que tapa el centro del velo.
+    await step('cerrar tarea', () => tapAt({ x: 195, y: 24 }))
+    await step('pestaña Bandeja', () => tap('.tabs__tab', 'Bandeja'))
+    await step('pestaña Agenda', () => tap('.tabs__tab', 'Agenda'))
     await step('escribir', async () => {
       await tap('.composer__input')
       await sleep(500)
@@ -173,8 +195,18 @@ try {
       await send('Input.dispatchKeyEvent', { type: 'keyUp', ...enter })
     })
     await step('soltar la barra', () => tap('.app__veil'), 800)
-    await step('pestaña Ajustes', () => tap('.tabs__tab', 3), 1200)
-    await step('pestaña Lugares', () => tap('.tabs__tab', 2), 1200)
+    await step('pestaña Ajustes', () => tap('.tabs__tab', 'Ajustes'), 1200)
+    await step('pestaña Lugares', () => tap('.tabs__tab', 'Lugares'), 1200)
+    await step('pestaña Notas', () => tap('.tabs__tab', 'Notas'), 1200)
+    await step('abrir nota', () => tap('.note-row__open', 0), 1200)
+    await step('escribir en la nota', async () => {
+      await tap('.note-line', 1)
+      await sleep(500)
+      for (const char of ' y llamar a Sarita') {
+        await send('Input.insertText', { text: char })
+        await sleep(60)
+      }
+    })
   }
 
   const median = (values) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]
@@ -188,6 +220,7 @@ try {
         largas: median(rows.map((row) => row.largas)),
         respuesta: median(rows.map((row) => row.respuesta)),
         'peor fotograma': median(rows.map((row) => row['peor fotograma'])),
+        cpu: median(rows.map((row) => row.cpu)),
       }
     }),
   )

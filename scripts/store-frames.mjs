@@ -106,16 +106,18 @@ export function resultCard(title, chips, style = 'right:16px;top:600px;width:268
 
 /**
  * La tarjeta de soltar en el horario (`SlotCard`): la hora en serif, «Listo», la cinta de horas bajo
- * su aguja (con lo ocupado sombreado y lo que dura en tinta) y las píldoras de duración.
+ * su aguja (con lo ocupado sombreado y lo que dura en tinta) y las píldoras de duración. `english` rotula las
+ * horas como la app en inglés: «2 PM», cada dos.
  */
-export function slotCard({ title, time, ok, pills, picked, hours, busy, start, duration, style }) {
+export function slotCard({ title, time, ok, pills, picked, hours, busy, start, duration, english, style }) {
   const PX = 48
   const left = (h) => (h - hours[0]) * PX
+  const label = (h) => (!english ? String(h) : h % 2 ? '' : `${h % 12 || 12} ${h < 12 ? 'AM' : 'PM'}`)
   const ticks = []
   for (let h = hours[0]; h <= hours[1]; h += 0.25) {
     const major = Number.isInteger(h)
     ticks.push(`<i style="position:absolute;left:${left(h)}px;top:${major ? 8 : 12}px;width:1px;height:${major ? 12 : 6}px;background:${major ? 'rgba(78,58,34,.55)' : 'rgba(78,58,34,.28)'}"></i>`)
-    if (major) ticks.push(`<span style="position:absolute;left:${left(h)}px;top:30px;transform:translateX(-50%);font:400 11px 'Source Serif 4',serif;color:#7d7466">${h}</span>`)
+    if (major) ticks.push(`<span style="position:absolute;left:${left(h)}px;top:30px;transform:translateX(-50%);white-space:nowrap;font:400 11px 'Source Serif 4',serif;color:#7d7466">${label(h)}</span>`)
   }
   const shade = busy.map(([a, b]) => `<i style="position:absolute;left:${left(a)}px;width:${left(b) - left(a)}px;top:8px;height:26px;border-radius:4px;background:rgba(138,90,44,.12)"></i>`).join('')
   const ink = `<i style="position:absolute;left:${left(start)}px;width:${(duration / 60) * PX}px;top:19px;height:4px;border-radius:2px;background:${INK};opacity:.85"></i>`
@@ -208,6 +210,24 @@ export function inviteCard({ title, members, scan, link, style }) {
       <div style="flex:none;padding:4px;border-radius:8px;background:#fbf8f2;box-shadow:inset 0 0 0 1px rgba(78,58,34,.14)">${qrSvg('https://diegomolinacatala.github.io/tasks/#join=demo', 64)}</div>
       <div style="font:400 13px/1.35 Inter;color:#5a544a">${scan}<div style="display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:6px 12px;border-radius:999px;background:${INK};color:#f4efe6;font:600 12.5px Inter">${link}</div></div>
     </div>
+  </div>`
+}
+
+/**
+ * La barra de escribir una nota: «Aa», casillas (encendidas), sangrías y, marcado, el botón que pasa la línea a las
+ * tareas. Los trazos son los de `components/notes/icons.tsx`.
+ */
+export function noteTools({ style }) {
+  const icon = (paths, color) =>
+    `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`
+  const key = (content, on = false) =>
+    `<span style="display:grid;place-items:center;width:44px;height:42px;border-radius:11px;${on ? 'background:rgba(138,90,44,.13);box-shadow:inset 0 0 0 1.5px rgba(138,90,44,.38)' : ''}">${content}</span>`
+  return `<div class="float card" style="${style};display:flex;align-items:center;justify-content:space-between;padding:6px 8px">
+    ${key(`<span style="font:400 21px 'Source Serif 4',serif;color:${INK}">Aa</span>`)}
+    ${key(icon('<circle cx="6" cy="7" r="2.5"/><path d="M12 7h8.5M12 17h8.5"/><path d="m3.7 17 1.7 1.8 3.2-3.6"/>', '#8a5a2c'))}
+    ${key(icon('<path d="M3.5 5.5h17M10.5 12h10M3.5 18.5h17M6.3 9.5 3.5 12l2.8 2.5"/>', INK))}
+    ${key(icon('<path d="M3.5 5.5h17M10.5 12h10M3.5 18.5h17M3.5 9.5 6.3 12l-2.8 2.5"/>', INK))}
+    ${key(icon('<circle cx="8.5" cy="12" r="4.75"/><path d="m6.6 12 1.4 1.5 2.5-2.9"/><path d="M16 12h5M18.5 9.5v5"/>', '#8a5a2c'), true)}
   </div>`
 }
 

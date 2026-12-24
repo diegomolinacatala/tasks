@@ -1,6 +1,8 @@
-// Tareas, rutinas, lugares y cesta de ejemplo para las capturas de la App Store (y para revisar el
+// Tareas, rutinas, lugares, cesta y notas de ejemplo para las capturas de la App Store (y para revisar el
 // diseño con datos reales), en español o en inglés. Las fechas son relativas al día en que se ejecuta.
 // Los nombres son los de la gente del autor (la cena es con Carlota, su novia): así salen en la tienda.
+
+import { sampleNotes } from './sample-notes.mjs'
 
 /** Los textos de cada idioma, por id. */
 const WORDS = {
@@ -203,7 +205,7 @@ export function sampleState({ theme = 'light', language = 'es' } = {}) {
   const today = isoFromToday(0)
   const iso = isoFromToday
   return {
-    schemaVersion: 17,
+    schemaVersion: 20,
     sections: [{ id: 'trabajo', name: w.trabajo, order: 0, collapsed: false }],
     places: [place(w, 'mercadona', 39.4699, -0.3763, 150), place(w, 'casa', 39.4632, -0.3589, 100, w.casaOtros), place(w, 'uni', 39.4808, -0.3443, 300)],
     routines: [
@@ -214,6 +216,7 @@ export function sampleState({ theme = 'light', language = 'es' } = {}) {
     ],
     shopping: shopping(w),
     baskets: sharedBaskets(w),
+    ...sampleNotes(language),
     collapsed: { overdue: false, backlog: false, routines: false },
     // La bienvenida, dada por vista (de cualquier versión futura): que no tape las capturas.
     // El calendario conectado: en las capturas sale el de muestra (`calendarDemo.ts`) junto a las tareas.

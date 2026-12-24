@@ -94,7 +94,6 @@ export function CalendarRow() {
     }
   }
 
-  const openSettings = () => void import('../../lib/platform/native').then(({ TasksNative }) => TasksNative.openSettings())
   // El «Tasks» de la app no cuenta entre los tuyos: sus eventos son tus tareas, que ya se ven.
   const mine = calendar.calendars.filter((item) => !item.own)
   const shown = mine.filter((item) => !settings.hidden.includes(item.id)).length
@@ -159,7 +158,7 @@ export function CalendarRow() {
         {calendar.status === 'denied' && (
           <>
             <div className="group__card">
-              <button type="button" className="group__row group__row--danger" onClick={isNative ? openSettings : undefined}>
+              <button type="button" className="group__row group__row--danger" onClick={calendar.openSettings}>
                 <IconCalendar size={18} />
                 <span className="group__label">{copy.denied}</span>
                 <IconChevronRight size={16} className="group__chevron" />

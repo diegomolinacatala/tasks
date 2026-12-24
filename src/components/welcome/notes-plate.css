@@ -1,0 +1,139 @@
+/* ── Bienvenida, lo de la 2.0: una nota que se escribe sola y una línea que pasa a las tareas ─────────── */
+
+.scene.scene--notes {
+  padding: 0;
+}
+
+.scene__leaf {
+  flex: 1;
+  min-height: 0;
+  padding: 20px 20px 0;
+  overflow: hidden;
+}
+
+.scene__leaf-title {
+  min-height: 1.2em;
+  margin: 0 0 8px;
+  font-family: var(--font-serif);
+  font-size: 25px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  color: var(--text);
+}
+
+.scene__leaf-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scene__leaf-line {
+  animation: scene-row var(--dur-3) var(--ease-out);
+}
+
+.scene__leaf-check {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 0;
+  text-align: left;
+}
+
+.scene__leaf-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 17px;
+  line-height: 1.4;
+  color: var(--text);
+  transition: color var(--dur-2) var(--ease);
+}
+
+.scene__leaf-check.is-done .scene__leaf-text {
+  color: var(--text-3);
+}
+
+/* Lo que sale de la nota: una tarea con su día y su hora, encima de los botones */
+.scene__leaf-task {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 60px;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  margin: 0;
+  padding: 12px 16px;
+  border-radius: var(--r-md);
+  background: var(--bg-elev);
+  box-shadow: var(--shadow-lift), inset 0 1px 0 var(--edge-light);
+  animation: scene-leaf-task var(--dur-4) var(--ease-pop) both;
+}
+
+@keyframes scene-leaf-task {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.94);
+  }
+}
+
+.scene__leaf-tools {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 50px;
+  padding: 0 8px;
+  border-top: 1px solid var(--line-2);
+  background: var(--bg-elev);
+}
+
+.scene__leaf-key {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  height: 40px;
+  border-radius: var(--r-sm);
+  color: var(--text-3);
+}
+
+.scene__leaf-key--aa {
+  font-family: var(--font-serif);
+  font-size: 19px;
+}
+
+.scene__leaf-key--end {
+  margin-left: auto;
+}
+
+.scene__leaf-key.is-on {
+  color: var(--accent);
+}
+
+/* El botón que hay que tocar: el único encendido, y late hasta que se toca */
+.scene__leaf-send {
+  min-width: 46px;
+  margin: 0 4px;
+  background: var(--accent-dim);
+  box-shadow: inset 0 0 0 1.5px var(--accent-line);
+  color: var(--accent);
+  transition: transform var(--dur-1) var(--ease);
+}
+
+.scene__leaf-send.is-hinting {
+  animation: scene-leaf-send 1.9s var(--ease) 300ms infinite;
+}
+
+.scene__leaf-send:active {
+  transform: scale(0.92);
+}
+
+@keyframes scene-leaf-send {
+  0%,
+  55%,
+  100% {
+    transform: scale(1);
+  }
+  25% {
+    transform: scale(1.14);
+  }
+}

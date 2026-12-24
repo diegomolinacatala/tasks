@@ -4,8 +4,8 @@ import { taskEnd, timeRange } from './duration'
 import { pick, plural } from './i18n'
 import { byImportance } from './importance'
 import { byOrder, compareText } from './order'
-import { hasPeriod, lastDay, onDay, periodDays, periodTag, shownDay } from './period'
-import { MAX_SCHEDULE, resolveAt, taskInstant } from './reminders'
+import { hasPeriod, lastDay, onDay, periodTag, shownDay } from './period'
+import { MAX_SCHEDULE, resolveAt, ringDays, taskInstant } from './reminders'
 import { daysLabel, isDoneOn, isDue, occurrenceDate, routineDay, routineEntryId, streak } from './routines'
 
 const MINUTE = 60_000
@@ -124,7 +124,6 @@ export function notificationBody(task: Task, at: number, sections: readonly Sect
 }
 
 function reminderEntries(state: AppState, now: number): Omit<ScheduleEntry, 'badge'>[] {
-  const today = isoOfInstant(now)
   const entry = (task: Task, reminder: Reminder, id: string, last: IsoDate | null): Omit<ScheduleEntry, 'badge'>[] => {
     const at = resolveAt(task, reminder)
     if (at === null || at <= now) return []
@@ -137,7 +136,9 @@ function reminderEntries(state: AppState, now: number): Omit<ScheduleEntry, 'bad
     return task.reminders.flatMap((reminder: Reminder) => {
       // Con plazo, el aviso "a la hora" (o antes) vale para cada día que quede: suena cada día hasta que se haga.
       if (reminder.kind !== 'before' || !hasPeriod(task)) return entry(task, reminder, reminder.id, last)
-      return periodDays(task, today, PERIOD_DAYS).flatMap((day) => entry(onDay(task, day), reminder, `${reminder.id}-${day.replace(/-/g, '')}`, last))
+      return ringDays(task, reminder.minutes, now, PERIOD_DAYS).flatMap((day) =>
+        entry(onDay(task, day), reminder, `${reminder.id}-${day.replace(/-/g, '')}`, last),
+      )
     })
   })
 }

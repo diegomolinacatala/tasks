@@ -2,12 +2,17 @@ import type { Action } from '../../state/actions'
 import type { InboxEntry } from '../inbox'
 
 /**
+ * Lo que no es algo que alguien haga: cargar el estado, lo que llega de otro dispositivo y cada guardado de una nota
+ * mientras se escribe (que se abra una ya lo dice `sheet/note`).
+ */
+const SILENT: ReadonlySet<Action['type']> = new Set<Action['type']>(['state/replace', 'sync/apply', 'sync/adopt', 'note/edit'])
+
+/**
  * Qué cuenta cada acción del reducer: su tipo y, en lo que crea tareas, rasgos de su forma (¿lleva
  * hora?, ¿un aviso por lugar?). Nunca el contenido: ni títulos, ni nombres, ni horas, ni lugares.
- * `state/replace` no cuenta: es cargar el estado o deshacer un import, no algo que alguien haga.
  */
 export function actionEvents(action: Action): string[] {
-  if (action.type === 'state/replace') return []
+  if (SILENT.has(action.type)) return []
   if (action.type !== 'task/add') return [action.type]
   const traits = [
     action.date !== null ? 'date' : '',

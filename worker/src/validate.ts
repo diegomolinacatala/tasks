@@ -5,7 +5,7 @@ export type Result<T> = { ok: true; value: T } | { ok: false; error: string }
 export const MAX_ITEMS = 200
 export const MAX_PAYLOAD_CHARS = 2048
 const MAX_ENDPOINT_CHARS = 1024
-const MAX_HORIZON_MS = 400 * 24 * 60 * 60 * 1000
+export const MAX_HORIZON_MS = 400 * 24 * 60 * 60 * 1000
 
 const BASE64URL = /^[A-Za-z0-9_-]+$/
 const ITEM_ID = /^[A-Za-z0-9_-]{1,40}$/
@@ -99,13 +99,12 @@ export function parseSchedule(raw: unknown, now: number): Result<ScheduleItem[]>
     if (!isObject(item)) return fail('item inválido')
     const { id, at, payload } = item
     if (typeof id !== 'string' || !ITEM_ID.test(id) || seen.has(id)) return fail('id inválido o repetido')
-    if (typeof at !== 'number' || !Number.isInteger(at) || at <= 0 || at > now + MAX_HORIZON_MS) {
-      return fail('at inválido')
-    }
+    if (typeof at !== 'number' || !Number.isInteger(at) || at <= 0) return fail('at inválido')
     const parsed = parsePayload(payload)
     if (!parsed.ok) return fail(parsed.error)
     seen.add(id)
-    items.push({ id, at, payload: parsed.value })
+    // Un aviso para dentro de años no debe dejar sin los demás: ese se guardará cuando se acerque.
+    if (at <= now + MAX_HORIZON_MS) items.push({ id, at, payload: parsed.value })
   }
   return ok(items)
 }

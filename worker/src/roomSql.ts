@@ -1,4 +1,4 @@
-import type { Member, RoomStore, StoredRecord } from './roomStore'
+import { takePage, type Member, type RoomStore, type StoredRecord } from './roomStore'
 
 /** El almacenamiento de una sala sobre el SQLite del Durable Object. Se prueba con `wrangler dev`. */
 
@@ -34,6 +34,10 @@ const toRecord = (r: Row): StoredRecord => ({
 })
 
 const MEMBER_COLUMNS = 'id, token, role, name, created, seen'
+
+function* asRecords(rows: Iterable<Row>): Generator<StoredRecord> {
+  for (const row of rows) yield toRecord(row)
+}
 
 /** El SQLite del Durable Object (`ctx.storage.sql`). */
 export function sqlRoomStore(sql: SqlStorage): RoomStore {
@@ -96,8 +100,8 @@ export function sqlRoomStore(sql: SqlStorage): RoomStore {
     hasRecord: (k) => rows('SELECT 1 AS x FROM records WHERE k = ?', k).length > 0,
     putRecord: (r) =>
       void sql.exec('INSERT OR REPLACE INTO records (k, v, d, s, at) VALUES (?, ?, ?, ?, ?)', r.k, r.v, r.d, r.s, r.at),
-    recordsAfter: (since, limit) =>
-      rows('SELECT k, v, d, s, at FROM records WHERE s > ? ORDER BY s LIMIT ?', since, limit).map(toRecord),
+    recordsAfter: (since, limit, maxChars) =>
+      takePage(asRecords(sql.exec<Row>('SELECT k, v, d, s, at FROM records WHERE s > ? ORDER BY s LIMIT ?', since, limit + 1)), limit, maxChars),
     deleteTombstonesBefore(before) {
       const [r] = rows('SELECT MAX(s) AS m, COUNT(*) AS n FROM records WHERE d = 1 AND at < ?', before)
       const count = Number(r?.n ?? 0)
@@ -105,6 +109,7 @@ export function sqlRoomStore(sql: SqlStorage): RoomStore {
       return { count, maxSeq: Number(r?.m ?? 0) }
     },
     shiftSeqBelow: (below, offset) => void sql.exec('UPDATE records SET s = s + ? WHERE s < ?', offset, below),
+    size: () => sql.databaseSize,
     wipe() {
       for (const table of ['meta', 'members', 'invites', 'records']) sql.exec(`DELETE FROM ${table}`)
     },

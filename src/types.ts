@@ -266,12 +266,75 @@ export interface SharedBasket {
   link: RoomLink
 }
 
+/**
+ * Un trozo de texto de una nota: tal cual o, con formato, sus marcas (letras de `NOTE_MARKS`: `b` negrita, `i`
+ * cursiva, `u` subrayado, `s` tachado, `h` resaltado) y, si es un enlace, su dirección. Nunca es HTML.
+ */
+export type NoteSpan = string | readonly [text: string, marks: string, href?: string]
+
+/** Qué es una línea de una nota. `opaque`: algo de una versión más nueva, que se conserva sin tocarlo. */
+export type NoteBlockKind =
+  | 'title'
+  | 'heading'
+  | 'subheading'
+  | 'body'
+  | 'mono'
+  | 'quote'
+  | 'bullet'
+  | 'dash'
+  | 'number'
+  | 'check'
+  | 'opaque'
+
+/** Una línea de una nota (`lib/notes/model.ts`). Su id no cambia mientras exista: es lo que se sincroniza. */
+export interface NoteBlock {
+  id: string
+  /** Su sitio en la nota (`lib/notes/position.ts`): el orden de la lista es el de estos textos. */
+  pos: string
+  kind: NoteBlockKind
+  text: readonly NoteSpan[]
+  /** Sangría de las listas, de 0 (sin el campo) a 6. */
+  indent?: number
+  /** Marcada; solo en `check`. */
+  checked?: boolean
+  /** Lo que traía, tal cual; solo en `opaque`. */
+  raw?: Readonly<Record<string, unknown>>
+}
+
+/** Una línea sin su sitio: lo que escribe el editor. El sitio se lo pone el reducer. */
+export type NoteLine = Omit<NoteBlock, 'pos'>
+
+/** Una nota. La primera línea con texto hace de título. */
+export interface Note {
+  id: string
+  blocks: readonly NoteBlock[]
+  /** Carpeta en la que está; `null` = en ninguna. */
+  folderId: string | null
+  pinned: boolean
+  /** Tarea a la que acompaña, si nació de ella o se le puso. El enlace lo guarda la nota, no la tarea. */
+  taskId: string | null
+  createdAt: number
+  /** Última vez que cambió su texto (moverla o fijarla no cuenta). */
+  updatedAt: number
+  /** Cuándo se mandó a Eliminadas; `null` = viva. A los 30 días se borra del todo. */
+  deletedAt: number | null
+}
+
+/** Carpeta de notas. */
+export interface NoteFolder {
+  id: string
+  name: string
+  order: number
+}
+
 export interface AppState {
   schemaVersion: number
   tasks: Task[]
   sections: Section[]
   places: Place[]
   routines: Routine[]
+  notes: Note[]
+  noteFolders: NoteFolder[]
   /** La cesta: la lista de la compra (`lib/shopping.ts`). */
   shopping: ShoppingState
   /** Cestas compartidas con otras personas, en el orden de sus pestañas. */
@@ -281,4 +344,4 @@ export interface AppState {
 }
 
 /** Pestañas de la barra inferior. */
-export type TabId = 'inbox' | 'agenda' | 'places' | 'settings'
+export type TabId = 'inbox' | 'agenda' | 'notes' | 'places' | 'settings'

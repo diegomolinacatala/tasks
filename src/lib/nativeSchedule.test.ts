@@ -119,6 +119,23 @@ describe('nativePlan', () => {
     expect(plan.timed.at(-1)?.at).toBe(NOW + (MAX_PENDING - 1) * MINUTE)
   })
 
+  test('con muchas rutinas, el aviso de una tarea de dentro de unos días también se programa', () => {
+    const routines = Array.from({ length: 40 }, (_, index) => ({
+      id: `r${index}`,
+      title: `Rutina ${index}`,
+      emoji: null,
+      days: [1, 2, 3, 4, 5, 6, 7],
+      time: '12:00',
+      done: [],
+      order: index,
+      createdAt: 0,
+    }))
+    const later = task({ id: 'lejos', date: '2026-10-01', time: '09:00', reminders: [{ id: 'aviso', kind: 'before', minutes: 0 }] })
+    const { timed } = nativePlan({ ...stateWith([later]), routines }, NOW)
+    expect(timed).toHaveLength(MAX_PENDING)
+    expect(timed.map(({ extra }) => extra.entryId)).toContain('aviso')
+  })
+
   test('los ids no se repiten dentro del plan', () => {
     const tasks = Array.from({ length: 60 }, (_, index) =>
       task({ id: `t${index}`, reminders: [{ id: `r${index}`, kind: 'at', at: NOW + (index + 1) * MINUTE }] }),

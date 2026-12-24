@@ -1,8 +1,11 @@
 import { useCurrentDay } from '../../hooks/useToday'
 import { endClock, extendedDuration, taskEnd } from '../../lib/duration'
 import { shortTime } from '../../lib/date'
+import { createId } from '../../lib/id'
+import { asOf } from '../../lib/period'
 import { haptic } from '../../lib/platform/feedback'
-import { reminderLabel, snoozeOptions } from '../../lib/reminders'
+import { hasRung, reminderLabel, snoozeOptions } from '../../lib/reminders'
+import type { SnoozeOption } from '../../lib/reminders'
 import { useCopy } from '../../state/LanguageProvider'
 import { useDispatch } from '../../state/StoreProvider'
 import { isOverdue } from '../../state/selectors'
@@ -52,19 +55,23 @@ export function SnoozeBar({ task, onDone }: SnoozeBarProps) {
   const toast = useToast()
   const copy = useCopy(COPY)
   const today = useCurrentDay()
-  const { toToday, toggle } = useTaskActions()
-  const now = Date.now()
-  const end = taskEnd(task)
-  const ended = end !== null && end <= now
+  const { toToday, toggle, reopen } = useTaskActions()
+  const opened = Date.now()
+  // Con plazo, acaba a su hora del día en que está, no a la del primero.
+  const end = taskEnd(asOf(task, today))
+  const ended = end !== null && end <= opened
+  // Respondida muy tarde, ni alargada al máximo acabaría después de ahora: no hay pregunta que repetir.
+  const canExtend = extendedDuration(task, opened) !== null
 
   const yes = () => {
     toggle(task.id)
     onDone()
-    toast({ message: copy.done(task.title), actionLabel: copy.undo, onAction: () => toggle(task.id) })
+    toast({ message: copy.done(task.title), actionLabel: copy.undo, onAction: () => reopen(task.id) })
   }
 
   /** "Todavía no": la tarea se alarga y la pregunta vuelve dentro de un rato. */
   const notYet = () => {
+    const now = Date.now()
     const duration = extendedDuration(task, now)
     if (duration === null || !task.time) return
     dispatch({ type: 'task/extend', id: task.id, now })
@@ -73,16 +80,21 @@ export function SnoozeBar({ task, onDone }: SnoozeBarProps) {
     onDone()
   }
 
-  const snooze = (at: number) => {
-    const before = task
-    dispatch({ type: 'task/snooze', id: task.id, at, now: Date.now() })
+  /** Con la hora de ahora, no la de cuando se pintó: con el panel abierto un rato, "+10 min" ya habría pasado. */
+  const snooze = (key: SnoozeOption['key']) => {
+    const now = Date.now()
+    const at = snoozeOptions(now).find((option) => option.key === key)?.at
+    if (at === undefined) return
+    const reminderId = createId()
+    const rung = task.reminders.filter((reminder) => hasRung(reminder, now))
+    dispatch({ type: 'task/snooze', id: task.id, at, now, reminderId })
     toast({
-      message: copy.reminder(reminderLabel({ kind: 'at', at }, Date.now())),
+      message: copy.reminder(reminderLabel({ kind: 'at', at }, now)),
       actionLabel: copy.undo,
-      // No hay acción que cambie los avisos de golpe: se vuelve a la tarea tal como estaba.
+      // Solo los avisos (vuelven los que ya habían sonado): lo demás de la tarea puede haber cambiado.
       onAction: () => {
-        dispatch({ type: 'task/remove', id: before.id })
-        dispatch({ type: 'task/restore', task: before })
+        dispatch({ type: 'reminder/remove', taskId: task.id, reminderId })
+        rung.forEach((reminder) => dispatch({ type: 'reminder/add', taskId: task.id, reminder }))
       },
     })
     onDone()
@@ -98,9 +110,11 @@ export function SnoozeBar({ task, onDone }: SnoozeBarProps) {
               <IconCheck size={13} strokeWidth={2.5} />
               {copy.yes}
             </button>
-            <button type="button" className="chip chip--option" onClick={notYet}>
-              {copy.notYet}
-            </button>
+            {canExtend && (
+              <button type="button" className="chip chip--option" onClick={notYet}>
+                {copy.notYet}
+              </button>
+            )}
           </div>
         </>
       )}
@@ -120,7 +134,7 @@ export function SnoozeBar({ task, onDone }: SnoozeBarProps) {
           </button>
         )}
         {snoozeOptions(Date.now()).map((option) => (
-          <button key={option.key} type="button" className="chip chip--option" onClick={() => snooze(option.at)}>
+          <button key={option.key} type="button" className="chip chip--option" onClick={() => snooze(option.key)}>
             {option.label}
           </button>
         ))}

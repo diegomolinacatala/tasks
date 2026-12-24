@@ -29,6 +29,12 @@ describe('qué cuenta cada acción', () => {
     expect(actionEvents({ type: 'state/replace', state: {} as never })).toEqual([])
   })
 
+  test('escribir en una nota no cuenta cada guardado; crearla, sí, y nunca qué dice', () => {
+    const blocks = [{ id: 'l', kind: 'title' as const, text: ['Regalo para Carlota'] }]
+    expect(actionEvents({ type: 'note/edit', id: 'n', blocks, now: 1 })).toEqual([])
+    expect(actionEvents({ type: 'note/add', id: 'n', blocks, folderId: null, taskId: null, now: 1 })).toEqual(['note/add'])
+  })
+
   test('lo que llega de Siri, Atajos o un aviso, por clase', () => {
     const base = { id: 'e', createdAt: 0, places: [], tasks: [] }
     const entries = [

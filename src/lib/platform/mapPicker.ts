@@ -1,4 +1,5 @@
 import type { PlaceLocation } from '../../types'
+import { clip } from '../clip'
 import { isNative } from './index'
 
 export interface MapPickRequest {
@@ -41,7 +42,7 @@ export function parseMapResult(result: unknown): MapBrowse | null {
   if (!isObject(result) || result.cancelled === true) return null
   if (typeof result.open === 'string' && result.open) return { kind: 'open', placeId: result.open }
   if (!isCoordinate(result.lat, 90) || !isCoordinate(result.lng, 180)) return null
-  const address = typeof result.address === 'string' ? result.address.trim().slice(0, 200) : ''
+  const address = typeof result.address === 'string' ? clip(result.address.trim(), 200) : ''
   const name = typeof result.name === 'string' && result.name.trim() ? result.name.trim() : null
   return { kind: 'pick', pick: { location: { lat: result.lat, lng: result.lng, address }, name } }
 }

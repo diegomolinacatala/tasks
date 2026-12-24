@@ -127,4 +127,11 @@ describe('extendedDuration', () => {
   test('no pasa del máximo, y ahí deja de cambiar', () => {
     expect(extendedDuration(task({ duration: MAX_DURATION }), NOW)).toBeNull()
   })
+
+  test('si ni con el máximo acaba después de ahora, ya no se alarga', () => {
+    // Empezó a las 17:30: a las 05:20 aún cabe dentro de las 12 h; a las 05:30 ya no.
+    expect(extendedDuration(task(), toInstant('2026-09-12', '05:20'))).toBe(MAX_DURATION)
+    expect(extendedDuration(task(), toInstant('2026-09-12', '05:30'))).toBeNull()
+    expect(extendedDuration(task(), toInstant('2026-09-13', '10:00'))).toBeNull()
+  })
 })
