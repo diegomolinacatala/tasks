@@ -92,11 +92,22 @@ jobs:
       - name: Pruebas en pantalla
         run: |
           set +e
-          xcodebuild test-without-building -project sim/Sim.xcodeproj -scheme Sim -destination "id=$UDID" \
-            -derivedDataPath build/simtest -parallel-testing-enabled NO > "$SHOTS/xcodebuild-test.log" 2>&1
+          run() {
+            xcodebuild test-without-building -project sim/Sim.xcodeproj -scheme Sim -destination "id=$UDID" \
+              -derivedDataPath build/simtest -parallel-testing-enabled NO "$@" >> "$SHOTS/xcodebuild-test.log" 2>&1
+          }
+          # De noche y, sin cerrarla, de día otra vez: la app sigue al iPhone.
+          xcrun simctl ui "$UDID" appearance dark
+          run -only-testing:UITests/AppTests/testDark
+          night=$?
+          xcrun simctl launch "$UDID" "$APP_ID" && sleep 15
+          xcrun simctl io "$UDID" screenshot "$SHOTS/62-noche.png"
+          xcrun simctl ui "$UDID" appearance light && sleep 4
+          xcrun simctl io "$UDID" screenshot "$SHOTS/63-de-dia.png"
+          run -skip-testing:UITests/AppTests/testDark
           result=$?
           grep -E "error:|Test Case|Executed" "$SHOTS/xcodebuild-test.log" | sort -u | head -60
-          exit $result
+          exit $((night + result))
 
       - name: Lo que quedó guardado
         if: always()

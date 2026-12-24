@@ -48,18 +48,34 @@ final class AppTests: XCTestCase {
         }
     }
 
+    /// Abre la app hasta ver las pestañas. El permiso de los avisos sale cuando quiere: con el Mac cargado, tarde.
+    private func open() {
+        app.launch()
+        for _ in 0..<6 {
+            acceptAlerts()
+            if button("Notas").waitForExistence(timeout: 10) { break }
+        }
+        pause(2)
+        acceptAlerts()
+        XCTAssertTrue(button("Notas").exists)
+    }
+
     /// Un botón, también los que están puestos o quitados (iOS los da como interruptores).
     private func button(_ label: String) -> XCUIElement {
         app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND elementType IN %@", label, [
             XCUIElement.ElementType.button.rawValue, XCUIElement.ElementType.switch.rawValue, XCUIElement.ElementType.toggle.rawValue,
-            XCUIElement.ElementType.checkBox.rawValue, XCUIElement.ElementType.popUpButton.rawValue,
+            XCUIElement.ElementType.checkBox.rawValue, XCUIElement.ElementType.popUpButton.rawValue, XCUIElement.ElementType.menuButton.rawValue,
         ])).firstMatch
     }
 
     @discardableResult
     private func tap(_ label: String, wait: Double = 8) -> Bool {
-        let target = button(label)
-        guard target.waitForExistence(timeout: wait) else {
+        var target = button(label)
+        if !target.waitForExistence(timeout: wait) {
+            // Un botón que abre un panel (`aria-haspopup`) no sale con ninguno de esos tipos.
+            target = app.webViews.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+        }
+        guard target.exists else {
             log("NO ENCUENTRO «\(label)»")
             shot("falta-\(label.replacingOccurrences(of: " ", with: "_"))")
             return false
@@ -80,10 +96,7 @@ final class AppTests: XCTestCase {
 
     /// Escribir una nota, leer otra, volver con el dedo y buscar.
     func testNotes() {
-        app.launch()
-        acceptAlerts()
-        XCTAssertTrue(button("Notas").waitForExistence(timeout: 30))
-        pause(1.5)
+        open()
         shot("01-agenda")
         tap("Notas")
         pause(1.2)
@@ -159,12 +172,76 @@ final class AppTests: XCTestCase {
         shot("15-buscado")
     }
 
+    /// Una línea de la nota, por lo que pone.
+    private func line(_ format: String) -> XCUIElement {
+        app.webViews.staticTexts.matching(NSPredicate(format: format)).firstMatch
+    }
+
+    /// Casillas y listas: Intro, marcar con el teclado fuera, salir de la lista, borrar. Es donde el teclado del iPhone
+    /// cambia la nota por su cuenta antes que el editor; lo que quedó escrito, en tasks-state.json.
+    func testLists() {
+        open()
+        tap("Notas")
+        pause(1)
+        tap("Nueva nota")
+        pause(1.5)
+        app.typeText("La compra\n")
+        tap("Lista de casillas")
+        pause(0.4)
+        app.typeText("Pan\nLeche\nHuevos")
+        pause(0.6)
+        shot("70-deprisa")
+        // Como una persona: con su pausa entre Intro y lo siguiente.
+        app.typeText("\n")
+        pause(0.8)
+        app.typeText("Queso")
+        pause(0.8)
+        shot("71-despacio")
+        tap("Leche")
+        pause(0.8)
+        shot("72-marcada")
+        keyboardInfo("al marcar una casilla")
+        app.typeText(" fresco\n")
+        pause(0.6)
+        app.typeText("\n")
+        pause(0.6)
+        app.typeText("Fuera\n- Uno\nDos\n\n1. Primero\nSegundo\n\n[] Otra\n\nFin")
+        pause(1)
+        shot("73-listas")
+        // «Fin» y la línea: se vuelve al final de «Otra».
+        app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        pause(0.8)
+        app.typeText("\n\nLlamar a Carlota mañana a las 5")
+        pause(0.8)
+        shot("74-borrado")
+        tap("Añadir esta línea a mis tareas")
+        pause(1)
+        shot("75-tarea")
+        // Partir una casilla por la mitad y seguir escribiendo sin esperar. El centro de «Queso fresco» es su espacio: iOS
+        // llevaría el cursor a otra línea (`skipsWord`, en src/lib/notes/editor/tap.ts).
+        let cheese = app.webViews.staticTexts["Queso fresco"].firstMatch
+        if cheese.waitForExistence(timeout: 4) { cheese.tap() } else { log("NO ENCUENTRO «Queso fresco»") }
+        pause(1)
+        app.typeText("\nmuy ")
+        pause(0.8)
+        shot("78-partida")
+        XCTAssertTrue(line("label BEGINSWITH 'Queso' AND NOT (label CONTAINS 'fresco')").exists)
+        XCTAssertTrue(line("label BEGINSWITH 'muy' AND label ENDSWITH 'fresco'").exists)
+        tap("Listo")
+        pause(0.8)
+        // Sin el teclado, marcar no lo saca.
+        tap("Pan")
+        pause(0.8)
+        shot("76-marcada-sin-teclado")
+        keyboardInfo("al marcar sin teclado")
+        tap("Más opciones")
+        pause(1)
+        shot("77-opciones")
+    }
+
     /// La nota de una tarea: se crea desde su panel, se escribe y se vuelve.
     func testTaskNote() {
-        app.launch()
-        acceptAlerts()
-        XCTAssertTrue(button("Agenda").waitForExistence(timeout: 30))
-        pause(1.5)
+        open()
         let task = app.webViews.buttons.matching(NSPredicate(format: "label CONTAINS 'Enviar el presupuesto'")).firstMatch
         if task.waitForExistence(timeout: 5) { task.tap() } else { log("NO ENCUENTRO la tarea") }
         pause(1.2)
@@ -230,12 +307,10 @@ final class AppTests: XCTestCase {
         }
     }
 
-    /// De noche: la lista y una nota con el teclado y el formato.
+    /// De noche: la lista y una nota con el teclado y el formato. El iPhone lo pone en oscuro el workflow (`simctl ui`),
+    /// que lanza esta prueba aparte: `XCUIDevice.appearance` aquí no hace nada.
     func testDark() {
-        XCUIDevice.shared.appearance = .dark
-        app.launch()
-        acceptAlerts()
-        XCTAssertTrue(button("Notas").waitForExistence(timeout: 40))
+        open()
         tap("Notas")
         pause(1.4)
         shot("60-noche-notas")
@@ -247,9 +322,6 @@ final class AppTests: XCTestCase {
         tap("Formato del texto")
         pause(0.8)
         shot("61-noche-formato")
-        XCUIDevice.shared.appearance = .light
-        pause(1.2)
-        shot("62-de-dia")
     }
 
     /// Los widgets de Notas, en la app que los enseña (Host/Gallery.swift).
