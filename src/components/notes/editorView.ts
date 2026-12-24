@@ -1,7 +1,7 @@
 import { redoDepth, undoDepth } from 'prosemirror-history'
 import { DOMSerializer, DOMParser as ProseParser } from 'prosemirror-model'
 import type { Node as ProseNode } from 'prosemirror-model'
-import { EditorState, Selection } from 'prosemirror-state'
+import { EditorState, Selection, TextSelection } from 'prosemirror-state'
 import type { Transaction } from 'prosemirror-state'
 import { EditorView } from 'prosemirror-view'
 import type { NodeView, NodeViewConstructor } from 'prosemirror-view'
@@ -12,6 +12,7 @@ import { copiedSpecs, copiedText } from '../../lib/notes/editor/copy'
 import { insertLines, linesFromHtml, linesFromText, onlyLine } from '../../lib/notes/editor/paste'
 import type { HtmlNode } from '../../lib/notes/editor/paste'
 import { backspace, notePlugins } from '../../lib/notes/editor/plugins'
+import { skipsWord } from '../../lib/notes/editor/tap'
 import { linksIn, toHref } from '../../lib/notes/links'
 import { canIndent, cleanHref } from '../../lib/notes/model'
 import { haptic } from '../../lib/platform/feedback'
@@ -158,17 +159,48 @@ const serializer = {
 /**
  * Los teclados de los teléfonos no pasan por `notePlugins` como el de un ordenador. En un iPhone, Intro lo hace el teclado y
  * el editor lo rehace al verlo. En Android hay que decírselo: borrar llega sin tecla e Intro lo deja en manos del
- * navegador, que no sabe de listas. Y al dictar («nueva línea»), en ninguno hay tecla.
+ * navegador, que no sabe de listas. Y no hay tecla al dictar («nueva línea»), ni el editor la mira con una palabra a medio
+ * componer.
  */
 const APPLE = typeof navigator !== 'undefined' && /Apple/.test(navigator.vendor)
 
 /** Un salto de línea que llega más tarde que esto tras Intro no es de esa tecla. */
 const ENTER_KEY_MS = 250
 
-function withoutKey({ state, dispatch }: EditorView, inputType: string, pressedEnter: boolean): boolean {
+/**
+ * El navegador actuaría donde está su cursor: el editor parte de ahí, por si aún no se ha enterado de que se ha movido.
+ * `false` si no está en la nota.
+ */
+function followCaret(view: EditorView): boolean {
+  const caret = document.getSelection()
+  const { doc, selection, tr } = view.state
+  if (!(selection instanceof TextSelection) || !caret?.anchorNode || !caret.focusNode) return false
+  if (!view.dom.contains(caret.anchorNode) || !view.dom.contains(caret.focusNode)) return false
+  const [anchor, head] = [view.posAtDOM(caret.anchorNode, caret.anchorOffset), view.posAtDOM(caret.focusNode, caret.focusOffset)]
+  if (anchor !== selection.anchor || head !== selection.head)
+    view.dispatch(tr.setSelection(TextSelection.between(doc.resolve(anchor), doc.resolve(head))))
+  return true
+}
+
+function withoutKey(view: EditorView, inputType: string, pressedEnter: boolean): boolean {
+  const splits = inputType === 'insertParagraph' && !pressedEnter
+  if (!splits && (inputType !== 'deleteContentBackward' || view.composing)) return false
+  followCaret(view)
+  const { state, dispatch } = view
+  if (splits) return splitLine(state, dispatch)
   // Al principio de todo no hay nada que borrar: el navegador se llevaría el título vacío.
-  if (inputType === 'deleteContentBackward') return backspace(state, dispatch) || state.selection.to <= 1
-  return inputType === 'insertParagraph' && !pressedEnter && splitLine(state, dispatch)
+  return backspace(state, dispatch) || state.selection.to <= 1
+}
+
+/** Un iPhone o un iPad, que mueve el cursor por su cuenta al tocar. */
+const TOUCH_APPLE = APPLE && navigator.maxTouchPoints > 0
+
+/** Tras un toque: si iOS se ha saltado una palabra, el cursor va donde estaba el dedo. */
+function settleTap(view: EditorView, finger: number): void {
+  if (!followCaret(view)) return
+  const { doc, selection, tr } = view.state
+  if (!selection.empty || !skipsWord(doc, finger, selection.head)) return
+  view.dispatch(tr.setSelection(TextSelection.near(doc.resolve(finger))))
 }
 
 export interface EditorOptions {
@@ -184,6 +216,7 @@ export function createEditor(mount: HTMLElement, { lines, label, placeholder, on
   const doc = docOf(lines)
   let shift = false
   let enterAt = 0
+  let finger: number | null = null
   const view: EditorView = new EditorView(
     { mount },
     {
@@ -200,6 +233,8 @@ export function createEditor(mount: HTMLElement, { lines, label, placeholder, on
         onUpdate(view, tr)
       },
       handlePaste: (_view, event) => paste(view, event.clipboardData, shift),
+      // Aquí se sabe que es un toque y dónde; el cursor lo coloca iOS después, antes del clic.
+      handleClick: (_view, pos) => ((finger = pos), false),
       handleKeyPress: (current, event) =>
         event.key === 'Enter' && !APPLE && !current.composing && (shift ? splitPlain : splitLine)(current.state, current.dispatch),
       handleDOMEvents: {
@@ -208,16 +243,19 @@ export function createEditor(mount: HTMLElement, { lines, label, placeholder, on
         // Pegar con mayúsculas es pegar sin formato, como en todas partes.
         keydown: (_view, event) => {
           shift = event.shiftKey
-          if (event.key === 'Enter') enterAt = Date.now()
+          // Con una palabra a medio componer (229) el editor no la atiende: esa llega después como salto de línea.
+          if (event.key === 'Enter' && event.keyCode !== 229) enterAt = Date.now()
           return false
         },
         keyup: (_view, event) => ((shift = event.shiftKey), false),
         beforeinput: (current, event) => {
-          const done = event.cancelable && !current.composing && withoutKey(current, event.inputType, Date.now() - enterAt < ENTER_KEY_MS)
+          const done = event.cancelable && withoutKey(current, event.inputType, Date.now() - enterAt < ENTER_KEY_MS)
           if (done) event.preventDefault()
           return done
         },
-        click: (_view, event) => {
+        mousedown: () => ((finger = null), false),
+        click: (current, event) => {
+          if (TOUCH_APPLE && finger !== null) settleTap(current, finger)
           const link = event.target instanceof Element ? event.target.closest('a[href]') : null
           if (!link) return false
           event.preventDefault()
