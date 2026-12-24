@@ -7,11 +7,11 @@ import { EditorView } from 'prosemirror-view'
 import type { NodeView, NodeViewConstructor } from 'prosemirror-view'
 import { STYLES, attrsOf, docOf, linesOf, noteSchema } from '../../lib/notes/editor/schema'
 import type { InlineStyle } from '../../lib/notes/editor/schema'
-import { currentKind, hasStyle, linkSpot, selectedLines, setLink, toggleCheckAt } from '../../lib/notes/editor/commands'
+import { currentKind, hasStyle, linkSpot, selectedLines, setLink, splitLine, splitPlain, toggleCheckAt } from '../../lib/notes/editor/commands'
 import { copiedSpecs, copiedText } from '../../lib/notes/editor/copy'
 import { insertLines, linesFromHtml, linesFromText, onlyLine } from '../../lib/notes/editor/paste'
 import type { HtmlNode } from '../../lib/notes/editor/paste'
-import { notePlugins } from '../../lib/notes/editor/plugins'
+import { backspace, notePlugins } from '../../lib/notes/editor/plugins'
 import { linksIn, toHref } from '../../lib/notes/links'
 import { canIndent, cleanHref } from '../../lib/notes/model'
 import { haptic } from '../../lib/platform/feedback'
@@ -75,7 +75,10 @@ class CheckView implements NodeView {
     return event.target instanceof Node && this.box.contains(event.target)
   }
 
-  /** En un teléfono, Intro lo hace antes el teclado: deja otro párrafo junto al texto y el editor tiene que verlo. */
+  /**
+   * En un teléfono, Intro lo hace antes el teclado: parte la línea y deja otro párrafo junto al texto. El editor tiene que
+   * verlo, para hacer lo suyo y volver a pintar la casilla. Lo que se pinta aquí (marcada, sangría) no es cosa suya.
+   */
   ignoreMutation(mutation: { type: string; target: Node }): boolean {
     if (mutation.type === 'selection') return false
     if (mutation.type === 'childList') return this.box.contains(mutation.target)
@@ -152,6 +155,22 @@ const serializer = {
   },
 } as unknown as DOMSerializer
 
+/**
+ * Los teclados de los teléfonos no pasan por `notePlugins` como el de un ordenador. En un iPhone, Intro lo hace el teclado y
+ * el editor lo rehace al verlo. En Android hay que decírselo: borrar llega sin tecla e Intro lo deja en manos del
+ * navegador, que no sabe de listas. Y al dictar («nueva línea»), en ninguno hay tecla.
+ */
+const APPLE = typeof navigator !== 'undefined' && /Apple/.test(navigator.vendor)
+
+/** Un salto de línea que llega más tarde que esto tras Intro no es de esa tecla. */
+const ENTER_KEY_MS = 250
+
+function withoutKey({ state, dispatch }: EditorView, inputType: string, pressedEnter: boolean): boolean {
+  // Al principio de todo no hay nada que borrar: el navegador se llevaría el título vacío.
+  if (inputType === 'deleteContentBackward') return backspace(state, dispatch) || state.selection.to <= 1
+  return inputType === 'insertParagraph' && !pressedEnter && splitLine(state, dispatch)
+}
+
 export interface EditorOptions {
   lines: readonly NoteLine[]
   label: string
@@ -164,6 +183,7 @@ export interface EditorOptions {
 export function createEditor(mount: HTMLElement, { lines, label, placeholder, onLimit, onUpdate }: EditorOptions): EditorView {
   const doc = docOf(lines)
   let shift = false
+  let enterAt = 0
   const view: EditorView = new EditorView(
     { mount },
     {
@@ -180,12 +200,23 @@ export function createEditor(mount: HTMLElement, { lines, label, placeholder, on
         onUpdate(view, tr)
       },
       handlePaste: (_view, event) => paste(view, event.clipboardData, shift),
+      handleKeyPress: (current, event) =>
+        event.key === 'Enter' && !APPLE && !current.composing && (shift ? splitPlain : splitLine)(current.state, current.dispatch),
       handleDOMEvents: {
         focus: () => (onUpdate(view, null), false),
         blur: () => (onUpdate(view, null), false),
         // Pegar con mayúsculas es pegar sin formato, como en todas partes.
-        keydown: (_view, event) => ((shift = event.shiftKey), false),
+        keydown: (_view, event) => {
+          shift = event.shiftKey
+          if (event.key === 'Enter') enterAt = Date.now()
+          return false
+        },
         keyup: (_view, event) => ((shift = event.shiftKey), false),
+        beforeinput: (current, event) => {
+          const done = event.cancelable && !current.composing && withoutKey(current, event.inputType, Date.now() - enterAt < ENTER_KEY_MS)
+          if (done) event.preventDefault()
+          return done
+        },
         click: (_view, event) => {
           const link = event.target instanceof Element ? event.target.closest('a[href]') : null
           if (!link) return false

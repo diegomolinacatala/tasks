@@ -122,11 +122,14 @@ const tab =
   (state, dispatch) =>
     indentLines(by)(state, dispatch) || true
 
+/** También la pide el teclado de Android, que borra sin decir con qué tecla (`editorView.ts`). */
+export const backspace: Command = chainCommands(undoInputRule, deleteSelection, backspaceAtStart)
+
 const keys: Record<string, Command> = {
   Enter: splitLine,
   'Shift-Enter': splitPlain,
   'Mod-Enter': splitPlain,
-  Backspace: chainCommands(undoInputRule, deleteSelection, backspaceAtStart),
+  Backspace: backspace,
   Delete: chainCommands(deleteSelection, deleteAtEnd),
   Escape: release,
   Tab: tab(1),

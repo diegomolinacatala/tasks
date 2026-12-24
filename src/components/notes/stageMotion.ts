@@ -11,13 +11,18 @@ const DIM = 0.4
 /** Lo que hay debajo de la nota: se mueve con ella. */
 const under = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.app > .app__views, .app > .app__bar')]
 
-/** `1`, la nota tapa la lista; `0`, fuera por la derecha. Escribe directamente los estilos: sigue al dedo. */
+/**
+ * `1`, la nota tapa la lista; `0`, fuera por la derecha. Escribe directamente los estilos: sigue al dedo. Tapada del
+ * todo, la lista se vuelve transparente: el teclado de iOS deja ver lo que tiene detrás, y ahí no llega la nota.
+ */
 export function place(stage: HTMLElement, shown: number, transition = ''): void {
   const width = stage.offsetWidth
   const page = stage.querySelector<HTMLElement>('.note-page')
   const scrim = stage.querySelector<HTMLElement>('.note-stage__scrim')
+  const covered = shown === 1
   for (const node of under()) {
-    node.style.transition = transition && `transform ${transition}`
+    node.style.transition = transition && `transform ${transition}${covered ? `, opacity 0s linear ${ENTER_MS}ms` : ''}`
+    node.style.opacity = covered ? '0' : ''
     node.style.transform = shown > 0 ? `translate3d(${-shown * SHIFT * width}px,0,0)` : ''
   }
   if (page) {
@@ -34,6 +39,7 @@ export function place(stage: HTMLElement, shown: number, transition = ''): void 
 export function settle(): void {
   for (const node of under()) {
     node.style.transition = ''
+    node.style.opacity = ''
     node.style.transform = ''
   }
 }

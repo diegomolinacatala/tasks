@@ -30,7 +30,7 @@
   touch-action: pan-y pinch-zoom;
 }
 
-/* El teclado de iOS deja ver lo que tiene detrás: que sea la nota (seguida de su barra) y no la lista de debajo */
+/* El teclado de iOS deja ver lo que tiene detrás: que sea la nota, seguida de su barra (y no la lista: `place`) */
 .note-page::after {
   content: '';
   position: absolute;

@@ -181,8 +181,16 @@ async function device({ initialT = null as number | null, member = 'miembro', fr
 const add = (id: string, title: string): Action => ({ type: 'task/add', id, title, date: null, sectionId: null })
 const note = (id: string, text: string): Action => ({ type: 'note/add', id, blocks: [{ id: `${id}-1`, kind: 'title', text: [text] }], now: 1 })
 const until = (check: () => void) => vi.waitFor(check, { timeout: 15_000, interval: 5 })
-/** Todo lo que estaba en camino ha llegado. */
-const quiet = () => new Promise((resolve) => setTimeout(resolve, 40))
+/**
+ * Todo lo que estaba en camino ha llegado. Va al paso del cifrado, que es lo que tarda: cada vuelta espera detrás de lo que
+ * ya estaba en su cola. Un rato fijo se quedaba corto con el ordenador ocupado.
+ */
+const quiet = async () => {
+  for (let turn = 0; turn < 20; turn += 1) {
+    await Promise.all(Array.from({ length: 4 }, () => crypto.subtle.digest('SHA-256', new Uint8Array(64))))
+    await new Promise((resolve) => setTimeout(resolve, 2))
+  }
+}
 
 /** Un registro sellado, tal como lo mandaría otro dispositivo de la sala. */
 async function sealed(stamped: Stamped, key = KEY): Promise<Omit<Wire, 's'>> {
@@ -347,7 +355,9 @@ describe('RoomSync', () => {
   it('escribiendo una nota no se sube cada letra; al salir de la app, sí', async () => {
     const phone = await device()
     await quiet()
+    const before = server.puts.length
     phone.act(note('n', 'Hola'))
+    await until(() => expect(server.puts.length).toBeGreaterThan(before))
     await quiet()
     const sent = server.puts.length
     phone.act({ type: 'note/edit', id: 'n', blocks: [{ id: 'n-1', kind: 'title', text: ['Hola, Ibán'] }], now: 2 })
