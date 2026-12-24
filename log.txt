@@ -1,0 +1,35 @@
+aviso del sistema: Tasks quiere enviarte notificaciones
+enlace, app cerrada: teclado no, barra del sistema no
+   Lista de casillas: (50.0, 830.0, 42.0, 42.0)
+   Formato del texto: (8.0, 830.0, 42.0, 42.0)
+   Listo: (339.0, 66.0, 55.0, 44.0)
+al marcar una casilla: teclado (0.0, 583.0, 402.0, 233.0), barra del sistema no
+   Lista de casillas: (50.0, 495.0, 42.0, 42.0)
+   Formato del texto: (8.0, 495.0, 42.0, 42.0)
+   Listo: (339.0, 66.0, 55.0, 44.0)
+al marcar sin teclado: teclado no, barra del sistema no
+nota nueva: teclado (0.0, 583.0, 402.0, 233.0), barra del sistema no
+   Lista de casillas: (50.0, 495.0, 42.0, 42.0)
+   Formato del texto: (8.0, 495.0, 42.0, 42.0)
+   Listo: (339.0, 66.0, 55.0, 44.0)
+con el formato: teclado (0.0, 583.0, 402.0, 233.0), barra del sistema no
+   Lista de casillas: (50.0, 495.0, 42.0, 42.0)
+   Formato del texto: (8.0, 495.0, 42.0, 42.0)
+   Listo: (339.0, 66.0, 55.0, 44.0)
+tocar abajo: teclado (0.0, 583.0, 402.0, 233.0), barra del sistema no
+   Lista de casillas: (50.0, 495.0, 42.0, 42.0)
+   Formato del texto: (8.0, 495.0, 42.0, 42.0)
+   Listo: (339.0, 66.0, 55.0, 44.0)
+buscar: teclado (0.0, 583.0, 402.0, 233.0), barra del sistema no
+acceso rápido: teclado (0.0, 583.0, 402.0, 233.0), barra del sistema no
+   Lista de casillas: (50.0, 495.0, 42.0, 42.0)
+   Formato del texto: (8.0, 495.0, 42.0, 42.0)
+   Listo: (339.0, 66.0, 55.0, 44.0)
+nota desde la tarea: teclado (0.0, 583.0, 402.0, 233.0), barra del sistema no
+   Lista de casillas: (50.0, 495.0, 42.0, 42.0)
+   Formato del texto: (8.0, 495.0, 42.0, 42.0)
+   Listo: (339.0, 66.0, 55.0, 44.0)
+tras enlazar: teclado (0.0, 583.0, 402.0, 233.0), barra del sistema no
+   Lista de casillas: (50.0, 495.0, 42.0, 42.0)
+   Formato del texto: (8.0, 495.0, 42.0, 42.0)
+   Listo: (339.0, 66.0, 55.0, 44.0)
