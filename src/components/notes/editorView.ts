@@ -75,8 +75,11 @@ class CheckView implements NodeView {
     return event.target instanceof Node && this.box.contains(event.target)
   }
 
+  /** En un teléfono, Intro lo hace antes el teclado: deja otro párrafo junto al texto y el editor tiene que verlo. */
   ignoreMutation(mutation: { type: string; target: Node }): boolean {
-    return mutation.type !== 'selection' && !this.contentDOM.contains(mutation.target)
+    if (mutation.type === 'selection') return false
+    if (mutation.type === 'childList') return this.box.contains(mutation.target)
+    return !this.contentDOM.contains(mutation.target)
   }
 
   destroy() {
