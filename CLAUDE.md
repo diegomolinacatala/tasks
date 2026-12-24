@@ -549,10 +549,21 @@ extremo a extremo lo que se sincroniza entre tus dispositivos y las cestas compa
   - **Bienvenida** (versión 9): lámina *Notas* (`NotesScene`). **Capturas**: nueve, con `02-notas` la segunda.
   - Probado con Edge sin ventana y dedo simulado (móvil y ordenador, claro y oscuro, español e inglés) y, por primera
     vez, en el **simulador del iPhone** en GitHub Actions (teclado, barra de formato, widgets; ver "Simulador").
+    También con **dos dispositivos vinculados** (dos navegadores contra el Worker local: emparejar, la misma nota abierta
+    en los dos y escribiendo a la vez, la red cortada y de vuelta, eliminarla con el otro mirándola), **actualizando** con
+    los datos de la 1.9, y tocando y escribiendo al azar (unas 2.200 acciones; lo guardado siempre fue lo que se veía).
+    El último fallo lo encontró el simulador: con el teclado de un teléfono (iPhone y Android), Intro en una casilla
+    pegaba lo siguiente a la anterior y dejaba un hueco (`CheckView.ignoreMutation`). La **68 lo lleva**; la 70 y la 71, no.
     Lo que solo se puede ver en el iPhone de verdad, en "Pendiente".
 
 **Pendiente, en este orden**
 
+0. **Enviar la 2.0 a revisión.** En App Store Connect está todo puesto en los dos idiomas (textos, nueve capturas, notas),
+   pero con la compilación 68: cambiarla por la **70 o la 71** (el mismo código), *Guardar*, *Añadir a revisión* y *Enviar a
+   App Review*. Se publica sola al aprobarse; entonces, `MARKETING_VERSION` a **2.1** antes del siguiente push que toque la
+   app (sin eso, también fallaría la compilación programada del 1 de enero).
+0. Cosmético: detrás del teclado del iPhone se adivina, desenfocada, la lista de notas (`.note-page::after` no siempre llega
+   a pintarse ahí). Y `testQuickActions` falla a ratos porque el simulador pierde el toque en el menú del icono.
 0. **Probar la 2.0 en el iPhone** (TestFlight): escribir una nota (que el teclado salga en el mismo toque, que la barra
    de formato vaya pegada a él y que no salga la de iOS con las flechas), dictar dentro de una nota, pegar algo de Safari
    y de Notas, tirar desde el borde izquierdo para volver; el widget **Notas** (pequeño, grande y bloqueo), el acceso
@@ -688,11 +699,28 @@ reprogramar avisos, rutinas desde Siri y el dictado con IA (hoy solo el analizad
   por hora: sondear cada 60 s como poco), `/actions/runs?branch=…&head_sha=…`, `/runs/<id>/jobs`
   y los errores en `/check-runs/<job>/annotations` (`scripts/xcodebuild.sh` los emite como
   anotaciones). Si se agota el límite, leer la página de Actions con WebFetch.
+- **Para ver la app en un iPhone sin tener uno delante**, el simulador de GitHub: ver "Simulador".
 - **Antes de commitear**: `npm test && npm run typecheck && npm run build` encadenado con `&&`.
   Un `;` en la cadena llegó a subir un commit que no compilaba.
 - **Editar con Edit/Write** o con un script en un fichero. `node -e` dentro de bash rompe los
   textos con backticks o `${…}`.
 - El usuario escribe en español y quiere respuestas en español.
+
+### Simulador
+
+Desde la 2.0 la app se puede ver en un iPhone simulado sin Mac: lo enciende GitHub. En Git Bash:
+
+- `bash scripts/simulador.sh` sube lo que hay en la carpeta a la rama `simulador`, sin hacer commit en la tuya (un
+  fichero nuevo necesita antes su `git add`), y `.github/workflows/simulador.yml` compila la app, la instala en un
+  iPhone en español con los datos de ejemplo (`sim/seed.mjs`) y la recorre como un dedo (`sim/UITests/AppTests.swift`).
+- `bash scripts/simulador.sh ver` baja a `sim/capturas/` (fuera de git) una captura de cada paso, `log.txt` (dónde cae
+  el teclado, lo que no ha encontrado) y el estado y las fotos de los widgets que quedaron escritos.
+
+Sirve para lo que el navegador no enseña: el teclado y la barra de formato, los accesos rápidos del icono, los enlaces
+de los widgets, la app de noche y la pinta de los widgets (`sim/Host` los enseña en una app, con los ficheros de
+`ios/App/TasksWidget`). No sirve para lo que pide un iPhone de verdad: Siri, el micrófono, la vibración, los avisos por
+lugar, los widgets en la pantalla de bloqueo ni lo fluida que va. Para mirar otra cosa, una función `test…` más:
+`tap("Etiqueta")`, `app.typeText("…")`, `shot("nombre")`. No habla con el servidor de verdad (sin `VITE_PUSH_API`).
 
 ### Colaboradores
 
@@ -724,6 +752,7 @@ npm run icons      # regenera public/icons/*, los iconos de iOS (claro y oscuro)
 node scripts/app-store-shots.mjs  # capturas de la App Store en docs/capturas/ (compila con --mode shots en dist-shots/); --en, las inglesas en docs/capturas/en/
 node scripts/heat-shots.mjs        # capturas de referencia del mapa de calor (worker/panel/uso/shots/), una por pantalla
 node scripts/perf.mjs 6 3         # fluidez con la CPU 6× más lenta, mediana de 3 pasadas (antes: build + preview en :4173)
+bash scripts/simulador.sh        # la app en un iPhone simulado de GitHub, con capturas; `ver` las baja (ver "Simulador")
 
 node scripts/vapid-keys.mjs     # par de claves VAPID nuevo (la privada solo a wrangler secret)
 
@@ -880,6 +909,7 @@ public/soporte.html       # página de soporte con correo de contacto (URL de so
 scripts/perf.mjs          # fluidez con la CPU frenada: tareas largas, respuesta a cada toque y peor fotograma
 scripts/xcodebuild.sh     # xcodebuild con log completo y errores como anotaciones del CI
 scripts/sign-archive.sh   # firma ad hoc del archivo con los entitlements antes de exportar
+scripts/simulador.sh      # lanza la prueba del simulador y baja sus capturas; las pruebas están en sim/
 scripts/brand.mjs         # la marca (señal a pluma) en SVG: icono, favicon, pantalla de carga y #boot
 scripts/edge.mjs          # Edge sin ventana por CDP y PNG sin dependencias (iconos y capturas)
 scripts/app-store-shots.mjs # capturas de la App Store; plantillas en store-frames.mjs y store-widgets.mjs
@@ -2228,9 +2258,9 @@ la misma.
 - **Privacidad**: `PrivacyInfo.xcprivacy` declara el identificador de dispositivo del dictado y, desde
   la 1.4, la atención al cliente (las sugerencias), los dos sin vínculo ni rastreo. Tiene que coincidir
   con las respuestas de App Store Connect (`docs/app-store.md` §4).
-- **Sin Mac**: se compila en GitHub Actions (`macos-26`, gratis en repo público). No hay
-  simulador ni Safari Web Inspector: lo nativo se prueba en el iPhone vía TestFlight. Los errores
-  de compilación salen como anotaciones del workflow.
+- **Sin Mac**: se compila en GitHub Actions (gratis en repo público). No hay Safari Web Inspector: lo
+  nativo se mira en el simulador de GitHub (ver "Simulador") y se prueba en el iPhone vía TestFlight.
+  Los errores de compilación salen como anotaciones del workflow.
 - **Cambios en Swift**: el compilado lo valida el CI en unos 2 minutos, pero cualquier cambio de
   comportamiento hay que pedir al usuario que lo pruebe en el iPhone.
 - Swift nuevo = añadirlo a mano en `project.pbxproj` (PBXBuildFile, PBXFileReference, grupo y
@@ -2435,7 +2465,7 @@ apariencia es del dispositivo: importar una copia o borrarlo todo no la cambia.
   app sale igual, sin avisos. La `base` de Vite es `/tasks/`: si el repo se renombra, hay
   que cambiarla en `vite.config.ts` (afecta también a `start_url` y `scope` del manifiesto)
   y en `ALLOWED_ORIGINS` de `worker/wrangler.toml`.
-- **App de iPhone**: `.github/workflows/ios.yml` en `macos-26` al tocar la app (`src`, `ios`,
+- **App de iPhone**: `.github/workflows/ios.yml` al tocar la app (`src`, `ios`,
   `public`, dependencias…) en `main` o `capacitor`. Sin secretos solo compila; con ellos firma y
   sube a TestFlight en `main`, `capacitor`, a mano y en la ejecución programada.
   - Se archiva **sin firmar** y la firma de distribución la pone `-exportArchive` con el
@@ -2449,6 +2479,10 @@ apariencia es del dispositivo: importar una copia o borrarlo todo no la cambia.
   - El App Group y el identificador `io.github.diegomolinacatala.tasks.widget` tienen que existir en
     developer.apple.com con el grupo asignado a los dos identificadores (`docs/app-store.md` §1.7).
   - "Run workflow" solo aparece cuando el workflow está en `main`.
+  - Corre en un Mac de **Intel** (`macos-26-intel`) y, si no hay ninguno, en uno de Apple (`macos-26`, job
+    `otro-mac`), los dos con el mismo Xcode. GitHub se queda a ratos sin los de Apple y a los 15 minutos da el
+    trabajo por perdido (*The job was not acquired by Runner of type hosted*): el 24/12/2026 la 2.0 no
+    llegaba a compilarse. Los pasos están una sola vez (`&pasos` / `*pasos`).
   - Se relanza el día 1 de cada dos meses (solo desde `main`) porque TestFlight caduca a los 90 días.
   - Número de compilación = `github.run_number`; versión = `MARKETING_VERSION` del proyecto (2.0,
     cuatro veces en `project.pbxproj`: app y widget, Debug y Release). Tiene que ser mayor que la
@@ -2456,9 +2490,10 @@ apariencia es del dispositivo: importar una copia o borrarlo todo no la cambia.
     Pasos de una actualización en `docs/app-store.md` §9.
   - Tras subir, Apple procesa 5–30 min y avisa por correo de problemas del binario (`ITMS-…`).
   - Si "Firmar y subir a TestFlight" falla con *exportArchive The request timed out* seguido de *No
-    profiles for … were found*, es Apple que no respondió al pedir los perfiles (pasó con la 30): sin
-    tocar nada, en la ejecución fallida **Re-run jobs → Re-run failed jobs** (lo hace el usuario: sin
-    `gh` no se puede relanzar).
+    profiles for … were found*, o con *The data couldn't be read because it isn't in the correct format* y *No signing
+    certificate "iOS Distribution" found* (la 69, con el mismo commit que la 68, que subió bien), es Apple que no
+    respondió: sin tocar nada, en la ejecución fallida **Re-run jobs → Re-run failed jobs** (lo hace el usuario: sin
+    `gh` no se puede relanzar). Como `capacitor` y `main` van al mismo commit, si la otra ha subido no hace falta.
 - **Worker**: `.github/workflows/deploy-worker.yml` al tocar `worker/` (typecheck → tests →
   esquema D1 → `wrangler deploy`). Usa el secret `CLOUDFLARE_API_TOKEN` (plantilla *Edit Cloudflare
   Workers* más *Account → D1 → Edit*) y la variable `CLOUDFLARE_ACCOUNT_ID`; sin el token solo

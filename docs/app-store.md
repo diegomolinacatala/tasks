@@ -1375,12 +1375,17 @@ lámina *Notas* (versión 9 de `PLATE_SINCE`). Privacidad (§4): sin cambios.
 **En App Store Connect**
 
 1. Columna izquierda, junto a **App para iOS**, el **+** azul → `2.0` → **Crear**.
-2. **Capturas** (iPhone de 6,9"): borrar las ocho que copia de la 1.9 y subir las nueve de `docs/capturas/`, en orden.
-3. **Novedades de esta versión**, **Texto promocional**, **Descripción** y **Palabras clave** (§3).
-4. **Compilación** → **Añadir compilación** → la **2.0** más alta. Cifrado: *Ninguno de los algoritmos mencionados*.
-5. **Información para la revisión** → **Notas**: las de §5, enteras.
-6. **Guardar**. Arriba a la derecha, el idioma → **English (U.S.)**: lo mismo con `docs/capturas/en/` y §3.1 → **Guardar**.
-7. **Añadir para revisión** → **Enviar a App Review**. Aprobada: subir `MARKETING_VERSION` a 2.1.
+2. **Capturas**: pestaña *Vistas previas de la app y capturas de pantalla* → **Ver todos los tamaños en «Gestor de
+   recursos multimedia»** → **iPhone con Dynamic Island (pantalla grande)**, que es el hueco de 6,9" → **Eliminar
+   todo** (las ocho que copia de la 1.9; siguen en la biblioteca de componentes) → **Cargar** las nueve de
+   `docs/capturas/`, en orden. Arriba a la derecha, el idioma → **Inglés (EE. UU.)** → lo mismo con
+   `docs/capturas/en/`. Se guarda solo, y el resto de tamaños las usa.
+3. De vuelta en la versión: **Novedades**, **Texto promocional**, **Descripción** y **Palabras clave** (§3).
+4. **Información para el equipo de revisión de apps** → **Notas**: las de §5, enteras. **Guardar**.
+5. *Información de la página del producto*, a la derecha, el idioma → **Inglés (EE. UU.)** → los mismos cuatro campos
+   de §3.1 y la URL de soporte `…/support.html` → **Guardar**.
+6. **Compilación** → **Añadir compilación** → la **2.0** más alta. Cifrado: *Ninguno de los algoritmos mencionados*.
+7. **Añadir a revisión** → **Enviar a App Review**. Aprobada: subir `MARKETING_VERSION` a 2.1.
 
 **Novedades de esta versión**
 

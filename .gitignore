@@ -12,3 +12,6 @@ build
 dist-shots
 worker/.feedback-key
 /feedback/
+sim/capturas
+sim/Widget
+sim/*.xcodeproj
